@@ -1117,7 +1117,7 @@ def run_strategy_optimization(
                     algorithm,
                     termination=get_termination("n_gen", n_generations),
                     seed=42,
-                    verbose=True
+                    verbose=False
                 )
 
     # 输出缓存统计
@@ -1126,7 +1126,7 @@ def run_strategy_optimization(
 
     # 保存优化结果
     logger.info("正在保存优化结果...")
-    res = save_optimization_results(res, code_id, output_dir, strategy_config, objectives_config)
+    # res = save_optimization_results(res, code_id, output_dir, strategy_config, objectives_config)
 
     return res
 
