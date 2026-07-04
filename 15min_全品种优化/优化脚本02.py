@@ -50,7 +50,7 @@ if True:
     #  回测参数配置
 
     # 市场数据路径配置
-    frequency = "15min"
+    frequency = "5min"
     MK_DATA_PATHS = {
         "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
@@ -967,10 +967,19 @@ if True == 0:
     STRATEGY_PARAMS_CONFIG = STRATEGY_PARAMS_CONFIG
 
 if __name__ == "__main__":
-    if 0:
+    if 1:
         from 优化回测 import run_strategy_single,compute_backtest_metrics_with_jz
-        df = pd.read_csv(rf"D:\jason_src\策略多因子系统\15min_全品种优化\backtest_result_data-f-2_s-3_e-2_jzmode-d_new\optimization_CLmain\选中策略情况\CLmain_实盘参数.csv")
-        cl_names = df['cl_name'].tolist()
+        # df = pd.read_csv(rf"D:\jason_src\策略多因子系统\15min_全品种优化\backtest_result_data-f-2_s-3_e-2_jzmode-d_new\optimization_CLmain\选中策略情况\CLmain_实盘参数.csv")
+        # cl_names = df['cl_name'].tolist()
+        code_id = "GCmain"
+
+        df = pd.read_csv(rf"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-5min\滚动测试文件\roll-3_s-2_e-3_jzmode-d-20260228_20260630-long\optimization_{code_id}\raw_evaluation_cache.csv")
+        df = df.sort_values('total+总收益率%',ascending=True)
+        df =df.iloc[-20:].copy()
+        # print(df)
+        # exit()
+        cl_names = df['策略名称'].tolist()
+
         decoded_params = cl_names
         # [
         #     "aroon_diff_higher0^21|emacd_higher_signal^89^178^89|aroon_diff_higher0^89&"
@@ -987,9 +996,9 @@ if __name__ == "__main__":
             "jz_mode": "d"  # 无风险利率
         }
         (combo_name, market_df0,market_jz), metrics = run_strategy_single(
-            code_id="CLmain",
+            code_id=code_id,
             start=datetime(2026, 2, 1),
-            end=datetime(2026, 6, 18, 23, 45),
+            end=datetime(2026, 7, 1),
             market_data_paths=MK_DATA_PATHS,
             decoded_params=decoded_params,
             backtest_config=BACKTEST_CONFIG,

@@ -149,7 +149,7 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,   start_time = datet
         'total+sharpe比率': ('positive', 2.5),  # sharpe至少1.0
         'total+最大回撤%': ('negative', 10),  # 最大回撤不超过30%
     }
-
+    BACKTEST_CONFIG['resample_rule '] = "1MS"
     main(symbol_id, output_dir, METRICS_CONFIG, Force_CONFIG, PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG,start_time, end_time)
 
 def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg):

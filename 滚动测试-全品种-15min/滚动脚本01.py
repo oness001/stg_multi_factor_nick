@@ -123,12 +123,15 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
                     start_time = datetime(2025, 10, 1),
                     end_time = datetime(2026, 6, 30)):
     # ==================== 配置参数 ====================
+    from 策略筛选 import main
+
     # 筛选参数
     PCT_N = 0.1  # 各维度筛选前/后10%
     Force_N = 200
-    LIMIT_N = 80  # 最终数量限制500个
-    LOW_CORR_N = 20  # 低相关性策略选50个
-    LIMIT_CORR_VAL = 0.1  # 相关系数阈值0.5
+
+    LIMIT_N = 50  # 最终数量限制500个
+    LOW_CORR_N = 5  # 低相关性策略选50个
+    LIMIT_CORR_VAL = 0.05  # 相关系数阈值0.5
 
     # 指标配置：列名 -> (方向, 权重)
     # 方向: 'positive'=越大越好, 'negative'=越小越好
@@ -164,18 +167,22 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
         'total+sharpe比率': ('positive', 2.5),  # sharpe至少1.0
         'total+最大回撤%': ('negative', 10),  # 最大回撤不超过30%
     }
-    start = BACKTEST_CONFIG.get('start_date')
-    end = BACKTEST_CONFIG.get('end_date')
+    # start_time = BACKTEST_CONFIG.get('start_date')
+    # end_time = BACKTEST_CONFIG.get('end_date')
+    BACKTEST_CONFIG['resample_rule'] = "1MS"
 
-    main(symbol_id, output_dir, METRICS_CONFIG, Force_CONFIG, PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG,start, end)
+
+
+
+    main(symbol_id, output_dir, METRICS_CONFIG, Force_CONFIG, PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG,start_time, end_time)
 
 
 def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg,run_l_s = [True,True],run_opt = True,run_opt_filter = True):
     n1 ,n2,n3 = Ns
 
-    SAVE_DIR_PATH = os.path.join(os.path.dirname(__file__),rf'滚动信号结果')
+    SAVE_DIR_PATH = os.path.join(os.path.dirname(__file__),rf'滚动测试文件')
     os.makedirs(SAVE_DIR_PATH, exist_ok=True)
-    roll_signal_path = os.path.join(os.path.dirname(__file__),r'滚动测试信号')
+    roll_signal_path = os.path.join(os.path.dirname(__file__),r'滚动测试文件')
 
 
     # exit()
@@ -184,14 +191,14 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
     win_label = {}
     for symbol_id in code_ids:
 
-        filter_path = rf"{roll_signal_path}\{symbol_id}_filters_20260101_20260701_rolling_3_1_全量滚动窗口筛选结果.csv"
-        signal_path = rf"{roll_signal_path}\{symbol_id}_signals_20260101_20260701_rolling_3_1_全量滚动窗口筛选结果.csv"
+        filter_path = rf"{roll_signal_path}\filter_test_results\{symbol_id}_filters_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
+        signal_path = rf"{roll_signal_path}\entry_test_results\{symbol_id}_entries_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
         long_filter_list, short_filter_list, filter_window_labels = get_fliter(filter_path)
         long_signal_list, short_signal_list, signal_window_labels = get_signal(signal_path)
         win_label = set(filter_window_labels) & set(signal_window_labels)
         win_label = sorted(win_label, reverse=True)
 
-        for winlabel0 in win_label:
+        for winlabel0 in win_label[:3]:
                 stg_cfg0 = [
                     {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items': long_filter_list.get(winlabel0)},
                     {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': long_signal_list.get(winlabel0)},
@@ -206,7 +213,7 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
                 STRATEGY_PARAMS_CONFIG_short = {symbol_id: stg_cfg0, **STRATEGY_PARAMS_CONFIG_short}
 
     else:
-        for winlabel0 in win_label[:]:
+        for winlabel0 in win_label[:3]:
 
             output_dir_long = f"{SAVE_DIR_PATH}\\roll-{n1}_s-{n2}_e-{n3}_jzmode-{BACKTEST_CONFIG.get('jz_mode')}-{winlabel0}-long"
             os.makedirs(output_dir_long, exist_ok=True)
@@ -214,8 +221,10 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
             os.makedirs(output_dir_short, exist_ok=True)
 
             st,et = winlabel0.split('_')
-            st = pd.to_datetime(st)
-            et = pd.to_datetime(et)
+            st = pd.to_datetime(st +" 22:00:00")
+            et = pd.to_datetime(et +" 22:00:00")
+            # st = pd.to_datetime(st)
+            # et = pd.to_datetime(et)
 
             BACKTEST_CONFIG['direction_long'] = True
             if run_opt and run_l_s[0]:
@@ -267,12 +276,11 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
         return output_dir_long, output_dir_short
 
 if __name__ == "__main__":
-    from 策略筛选 import main
     # global PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG, METRICS_CONFIG, Force_CONFIG
 
-    OPTIMIZATION_CONFIG = {"population_size": 4000,"n_generations": 500}
-    start = datetime(2026, 2, 1)
-    end = datetime(2026, 6, 30)
+    OPTIMIZATION_CONFIG = {"population_size": 3000,"n_generations": 700}
+    start = datetime(2025, 12, 1)
+    end = datetime(2026, 7, 1)
     BACKTEST_CONFIG = {
                         "direction_long": True,
                         "ignore_new_entry": True,
@@ -286,17 +294,19 @@ if __name__ == "__main__":
                         'end_date': end,
     }
 
-    trailing_stg = ['trailing_stop^34^1.5', 'trailing_stop^34^2.5',
+    trailing_stg = [ 'trailing_stop^34^2.5',
                     'trailing_stop^34^2.0', 'trailing_stop^34^3.0',
                     'trailing_stop^34^3.5', 'trailing_stop^34^4.0',
-                    'trailing_stop^84^3.5', 'trailing_stop^84^4.0'
+                    'trailing_stop^84^3.5', 'trailing_stop^84^4.0',
+                    'trailing_stop^84^2.5', 'trailing_stop^84^2.0',
+                     'trailing_stop^84^3.0',
                     ]
-    Ns = (3,3,2)
+    # Ns = (3,3,2)
 
-    for Ns in [(3,3,2),(4,2,2),(2,4,2),(2,2,3),(3,3,3)]:
+    for Ns in [(3,2,3),(4,2,3),(4,2,4)]:
         code_ids = ['GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:]
         run_l_s = [True, True]
-        run_opt = False
+        run_opt = 1
         run_opt_filter = True
         output_dir_long, output_dir_short = main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg,run_l_s,run_opt,run_opt_filter)
 

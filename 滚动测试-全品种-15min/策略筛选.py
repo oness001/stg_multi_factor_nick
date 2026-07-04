@@ -503,14 +503,16 @@ def stage2_single_backtest(strategies: List[str],
         logger.info(f"开始批量回测，策略数量: {total}")
 
         # 直接传入策略列表进行回测
+
         (all_stg_names, df_pos,df_jz), all_metrics = run_strategy_single(
-                        code_id=code_id,
-                        start=start_date,
-                        end=end_date,
-                        market_data_paths=MK_DATA_PATHS,
-                        decoded_params=strategies,  # 直接传入整个列表
-                        backtest_config=backtest_config,
-                    )
+                                                                            code_id=code_id,
+                                                                            start=start_date,
+                                                                            end=end_date,
+                                                                            market_data_paths=MK_DATA_PATHS,
+                                                                            decoded_params=strategies,  # 直接传入整个列表
+                                                                            backtest_config=backtest_config,
+                                                                        )
+
 
         # 处理回测结果 - 提取每个策略的净值曲线、持仓和指标
         logger.info(f"回测完成，共 {len(all_stg_names)} 个策略")
@@ -739,8 +741,7 @@ def select_low_correlation_strategies(corr_matrix: pd.DataFrame,
             if best_candidate:
                 selected.append(best_candidate)
                 available.remove(best_candidate)
-                # logger.info(f"  选择第 {len(selected)} 个策略: {best_candidate}, "
-                #            f"最大相关性: {best_max_corr:.4f}")
+
             else:
                 logger.warning(f"无法找到满足条件的策略，当前已选 {len(selected)} 个")
                 break
@@ -750,6 +751,7 @@ def select_low_correlation_strategies(corr_matrix: pd.DataFrame,
             break
         else:
             threshold += 0.05
+            logger.info(rf'threshold:{threshold} ')
 
     return selected
 
@@ -812,7 +814,6 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
         res_jz.append(res)
     period_df = pd.DataFrame(res_jz)
     period_df_str = period_df.to_string()
-    print(period_df_str)
     def signed_bars(ax, x, vals, cmap_pos='#4C9F70', cmap_neg='#D62828',start_time=start_time,end_time=end_time):
         vals = pd.Series(vals, dtype=float)
         xx = pd.to_datetime(x,utc=True)
@@ -1041,6 +1042,7 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
         # 第二阶段：单策略回测
         start_date = BACKTEST_CONFIG.get('start_date')
         end_date = BACKTEST_CONFIG.get('end_date')
+
         backtest_results = stage2_single_backtest(
                                         strategies=strategy_list,
                                         code_id=SYMBOL_CODE,
@@ -1053,9 +1055,14 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
         df_metrics_end = pd.DataFrame(backtest_results.get('metrics'))
 
         # # 第三阶段：低相关性筛选
-        # 计算相关性矩阵
 
-        corr_matrix = df_jz_end[[i for i in df_jz_end.columns if "|" in i]].corr()
+        df_jz_end_corr = df_jz_end[df_jz_end["datetime"] >= start_time]
+        df_jz_end_corr = df_jz_end_corr[df_jz_end_corr["datetime"] <= end_time]
+        df_jz_end_corr = df_jz_end_corr.reset_index(drop=True)
+        stg_list = [i for i in df_jz_end_corr.columns if "|" in i]
+
+        df_jz_end_corr[stg_list] /= df_jz_end_corr[stg_list] .iloc[0]
+        corr_matrix = df_jz_end_corr[[i for i in df_jz_end_corr.columns if "|" in i]].corr()
         # 选择低相关性策略
         selected_strategies = select_low_correlation_strategies(
             corr_matrix,
@@ -1063,14 +1070,37 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
             LIMIT_CORR_VAL
         )
 
-        logger.success(f"保存净值曲线图: \n{df_jz_end.tail()} \n")
 
 
         # 转换为DataFrame
         df_metrics = df_metrics_end[df_metrics_end['策略名称'].isin(selected_strategies)]
+        df_jz_end = df_jz_end[[i for i in df_jz_end.columns if (i in  selected_strategies) or( '|' not in i) ]].copy()
+        df_pos_end = df_pos_end[[i for i in df_pos_end.columns if (i in  selected_strategies) or( '|' not in i) ]].copy()
+
+
+        df_jz_end0 = df_jz_end.copy()
+        selected_strategies0 = selected_strategies
+        df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].map(lambda x: np.nan if x >-10 else  np.nan )
+        con0 = (df_jz_end0["datetime"]==start_time)|(df_jz_end0["datetime"]==end_time)
+        start_time_dt = df_jz_end0[df_jz_end0["datetime"]>=start_time]["datetime"].min()
+        end_time_dt = df_jz_end0[df_jz_end0["datetime"]>=end_time]["datetime"].min()
+        con0 = (df_jz_end0["datetime"]==start_time_dt)|(df_jz_end0["datetime"]==end_time_dt)
+        df_jz_end0.loc[con0, selected_strategies0] = df_jz_end.loc[con0,selected_strategies0]
+        df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].ffill().fillna(1)
+        df_jz_end[selected_strategies0] = df_jz_end[selected_strategies0] / df_jz_end0[selected_strategies0]
+        # print(df_jz_end0.tail())
+        # print(df_jz_end.tail())
+        # exit()
+
+
 
         # 保存结果
         ALL_RESULT_DIR = os.path.join(BASE_DIR, 'allresult')
+
+        # print(df_metrics)
+        # print(df_jz_end.tail())
+        # print(df_pos_end.tail())
+        # exit()
 
 
         save_final_results(
@@ -1081,6 +1111,7 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
             start_time=start_time, end_time=end_time
         )
 
+        logger.success(f"保存净值曲线图: \n{df_jz_end.tail()} \n")
         # logger.info("\n" + "="*100)
         # logger.info("策略筛选完成！")
         # logger.info("="*100)

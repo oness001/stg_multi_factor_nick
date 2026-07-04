@@ -736,7 +736,6 @@ if True:
             ignore_new_entry=backtest_config.get("ignore_new_entry", True),
             direction_long=backtest_config["direction_long"],
         )
-
         # 使用 jz.py 的 basic_metrics 计算指标
         jz_series, metrics = compute_backtest_metrics_with_jz(
                     market_df=market_df,
@@ -1211,6 +1210,9 @@ def run_strategy_single(
     all_jz_df = pd.DataFrame()
     processed_raw_strategies = set()
     market_df0 = market_df.copy()
+
+
+
     run_single_func0 = partial(evaluate_single_strategy,
                                market_df0,
                                precomputed_data,
@@ -1763,6 +1765,8 @@ if True :
         # 计算子时段指标（如果需要）
         if resample_rule:
             for time_start, sub_df in mkdf.resample(resample_rule, on='datetime', closed="left", label="left"):
+                if sub_df['datetime'].max() -sub_df['datetime'].min() <pd.Timedelta(days=5):
+                    continue
                 _, sub_metrics = basic_metrics(
                     mkdf=sub_df,
                     strategy_name=combo_name,
