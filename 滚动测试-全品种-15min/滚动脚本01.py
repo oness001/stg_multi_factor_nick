@@ -310,7 +310,6 @@ if __name__ == "__main__":
     trailing_stg = [ 'trailing_stop^34^2.5','trailing_stop^34^2.0',
                      'trailing_stop^34^3.0','trailing_stop^34^3.5',
                      'trailing_stop^34^4.0',
-
                     ]
     # Ns = (3,3,2),
     ['MGCmain', 'SILmain',  'MHGmain','MCLmain',]
