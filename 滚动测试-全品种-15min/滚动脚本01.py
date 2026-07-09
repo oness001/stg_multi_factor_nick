@@ -193,11 +193,15 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
     STRATEGY_PARAMS_CONFIG_long = {}
     STRATEGY_PARAMS_CONFIG_short = {}
     win_label = {}
+    look_N = 2
     for symbol_id in code_ids:
         # r"MCLmain_entries_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
 
         filter_path = rf"{roll_signal_path}\filter_test_results\{symbol_id}_filters_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
         signal_path = rf"{roll_signal_path}\entry_test_results\{symbol_id}_entries_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
+
+        filter_path = rf"{roll_signal_path}\filter_test_results\{symbol_id}_filters_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
+        signal_path = rf"{roll_signal_path}\entry_test_results\{symbol_id}_entries_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
 
 
         long_filter_list, short_filter_list, filter_window_labels = get_fliter(filter_path)
@@ -205,22 +209,24 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
         win_label = set(filter_window_labels) & set(signal_window_labels)
         win_label = sorted(win_label, reverse=True)
 
-        for winlabel0 in win_label[:3]:
+        for winlabel0 in win_label[:look_N]:
                 stg_cfg0 = [
                     {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items': long_filter_list.get(winlabel0)},
                     {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': long_signal_list.get(winlabel0)},
-                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': short_signal_list.get(winlabel0)+trailing_stg}
+                    # {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': short_signal_list.get(winlabel0)+trailing_stg+['high_tp^30','high_tp^50','high_tp^60','high_tp^80', ]}
+                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': trailing_stg+['high_tp^30','high_tp^50','high_tp^60','high_tp^80', ]}
                 ]
                 STRATEGY_PARAMS_CONFIG_long = {symbol_id: stg_cfg0,**STRATEGY_PARAMS_CONFIG_long}
                 stg_cfg0 = [
                     {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items':short_filter_list.get(winlabel0)},
                     {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': short_signal_list.get(winlabel0) },
-                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': long_signal_list.get(winlabel0) + trailing_stg}
+                    # {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': long_signal_list.get(winlabel0) + trailing_stg  }
+                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': ['low_tp^30', 'low_tp^50','low_tp^60', 'low_tp^80', ] + trailing_stg }
                 ]
                 STRATEGY_PARAMS_CONFIG_short = {symbol_id: stg_cfg0, **STRATEGY_PARAMS_CONFIG_short}
 
     else:
-        for winlabel0 in win_label[:3]:
+        for winlabel0 in win_label[:look_N]:
 
             output_dir_long = f"{SAVE_DIR_PATH}\\roll-{n1}_s-{n2}_e-{n3}_jzmode-{BACKTEST_CONFIG.get('jz_mode')}-{winlabel0}-long"
             os.makedirs(output_dir_long, exist_ok=True)
@@ -230,8 +236,7 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
             st,et = winlabel0.split('_')
             st = pd.to_datetime(st +" 22:00:00")
             et = pd.to_datetime(et +" 22:00:00")
-            # st = pd.to_datetime(st)
-            # et = pd.to_datetime(et)
+
 
             BACKTEST_CONFIG['direction_long'] = True
             if run_opt and run_l_s[0]:
@@ -259,6 +264,7 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
 
             BACKTEST_CONFIG['direction_long'] = False
             if run_opt and run_l_s[1]:
+
                 run_optimization_batch(code_ids=code_ids,
                                        start=start,
                                        end=end,
@@ -285,7 +291,7 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
 if __name__ == "__main__":
     # global PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG, METRICS_CONFIG, Force_CONFIG
 
-    OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 800}
+    OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 400}
     start = datetime(2026, 1, 1)
     end = datetime(2026, 7, 6)
     BACKTEST_CONFIG = {
@@ -301,17 +307,15 @@ if __name__ == "__main__":
                         'end_date': end,
     }
 
-    trailing_stg = [ 'trailing_stop^34^2.5',
-                    'trailing_stop^34^2.0', 'trailing_stop^34^3.0',
-                    'trailing_stop^34^3.5', 'trailing_stop^34^4.0',
-                    'trailing_stop^84^3.5', 'trailing_stop^84^4.0',
-                    'trailing_stop^84^2.5', 'trailing_stop^84^2.0',
-                     'trailing_stop^84^3.0',
+    trailing_stg = [ 'trailing_stop^34^2.5','trailing_stop^34^2.0',
+                     'trailing_stop^34^3.0','trailing_stop^34^3.5',
+                     'trailing_stop^34^4.0',
+
                     ]
     # Ns = (3,3,2),
-
-    for Ns in [(3,3,2),(2,4,2),(2,2,4),(4,4,2),(2,2,3),(3,3,3),(4,2,2)][2:]:
-        code_ids = ['MGCmain', 'SILmain',  'MHGmain','MCLmain','GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
+    ['MGCmain', 'SILmain',  'MHGmain','MCLmain',]
+    for Ns in [(2,2,2),(2,3,2),(3,3,2),(3,4,2),(4,4,2)][:]:
+        code_ids = ['GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
         run_l_s = [True, True]
         run_opt = 1
         run_opt_filter = True

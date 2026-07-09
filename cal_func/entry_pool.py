@@ -52,6 +52,12 @@ def no_signal(market_df: pd.DataFrame) -> np.ndarray:
 # 多头趋势入场
 if True:
 
+    def high_tp(market_df,N1) -> np.ndarray:
+
+        price = market_df['close'].shift(1).values
+        max0 = talib.MAX(price, timeperiod=N1)
+        return crossover(price, max0)
+
     def roc_crossover0(market_df: pd.DataFrame, N1: int) -> np.ndarray:
         price = market_df['close'].values
         roc = talib.ROC(price, timeperiod=N1)
@@ -624,6 +630,12 @@ if True:
 
 # 空头趋势入场
 if True:
+    def low_tp(market_df,N1) -> np.ndarray:
+
+        price = market_df['close'].shift(1).values
+        dn = talib.MIN(price, timeperiod=N1)
+        return crossunder(price, dn)
+
 
     def roc_crossunder0(market_df: pd.DataFrame, N1: int) -> np.ndarray:
         price = market_df['close'].values
