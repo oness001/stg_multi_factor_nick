@@ -50,7 +50,7 @@ if True:
     #  回测参数配置
 
     # 市场数据路径配置
-    frequency = "5min"
+    frequency = "15min"
     MK_DATA_PATHS = {
         "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
@@ -969,14 +969,14 @@ if True == 0:
 if __name__ == "__main__":
     if 1:
         from 优化回测 import run_strategy_single,compute_backtest_metrics_with_jz
-        # df = pd.read_csv(rf"D:\jason_src\策略多因子系统\15min_全品种优化\backtest_result_data-f-2_s-3_e-2_jzmode-d_new\optimization_CLmain\选中策略情况\CLmain_实盘参数.csv")
         # cl_names = df['cl_name'].tolist()
-        code_id = "GCmain"
+        code_id = "CLmain"
+        df = pd.read_csv(rf"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-2_e-3_jzmode-d-20260331_20260630-short\allresult\{code_id}_筛选策略metrics.csv")
 
-        df = pd.read_csv(rf"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-5min\滚动测试文件\roll-3_s-2_e-3_jzmode-d-20260228_20260630-long\optimization_{code_id}\raw_evaluation_cache.csv")
+        # df = pd.read_csv(rf"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-2_e-3_jzmode-d-20260331_20260630-short\allresult\{code_id}_实盘参数.csv")
         df = df.sort_values('total+总收益率%',ascending=True)
-        df =df.iloc[-20:].copy()
-        # print(df)
+        print(df.iloc[-50:,1:])
+        df = df.iloc[-20:].copy()
         # exit()
         cl_names = df['策略名称'].tolist()
 
@@ -989,7 +989,7 @@ if __name__ == "__main__":
         # 回测默认配置
         BACKTEST_CONFIG = {
             "transaction_cost": 0.0005,  # 单边交易成本（万三）
-            "direction_long": True,  # 做多方向
+            "direction_long": False,  # 做多方向
             "ignore_new_entry": True,  # 持仓时不更新出场条件
             "resample_rule": "",  # 重采样规则（空字符串表示不重采样）
             "rf": 0.00,
@@ -997,8 +997,8 @@ if __name__ == "__main__":
         }
         (combo_name, market_df0,market_jz), metrics = run_strategy_single(
             code_id=code_id,
-            start=datetime(2026, 2, 1),
-            end=datetime(2026, 7, 1),
+            start=datetime(2025, 10, 1),
+            end=datetime(2026, 7, 10),
             market_data_paths=MK_DATA_PATHS,
             decoded_params=decoded_params,
             backtest_config=BACKTEST_CONFIG,
@@ -1006,8 +1006,9 @@ if __name__ == "__main__":
 
         logger.info(f"策略组合: {combo_name}\n{metrics}")
 
-        logger.info(f"\n{pd.DataFrame(metrics)}")
+        logger.info(f"\n{pd.DataFrame(metrics).iloc[:,1:]}")
         print(market_df0.keys())
+        exit()
 
         all_ms = []
         for clname in combo_name:
@@ -1022,7 +1023,7 @@ if __name__ == "__main__":
                 )
             all_ms.append(all_metrics)
             # plt.plot(cum_curve)
-        print(pd.DataFrame(all_ms))
+        print(pd.DataFrame(all_ms).iloc[:,1:])
         # plt.show()
     # 示例2：单品种优化
     if 0:

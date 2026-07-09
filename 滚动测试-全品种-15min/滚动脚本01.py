@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 from orjson import orjson
 import glob
 
-matplotlib.use('Agg')
+# matplotlib.use('Agg')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
 matplotlib.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
 
@@ -87,6 +87,10 @@ if True:
     # 市场数据路径配置
     frequency = "15min"
     MK_DATA_PATHS = {
+        "MGCmain": rf"D:\贵金属_data\comex_GCmain_{frequency}.csv",
+        "SILmain": rf"D:\贵金属_data\comex_SImain_{frequency}.csv",
+        "MCLmain": rf"D:\贵金属_data\comex_CLmain_{frequency}.csv",
+        "MHGmain": rf"D:\贵金属_data\comex_HGmain_{frequency}.csv",
         "GCmain": rf"D:\贵金属_data\comex_GCmain_{frequency}.csv",
         "SImain": rf"D:\贵金属_data\comex_SImain_{frequency}.csv",
         "CLmain": rf"D:\贵金属_data\comex_CLmain_{frequency}.csv",
@@ -129,8 +133,8 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
     PCT_N = 0.1  # 各维度筛选前/后10%
     Force_N = 200
 
-    LIMIT_N = 50  # 最终数量限制500个
-    LOW_CORR_N = 5  # 低相关性策略选50个
+    LIMIT_N = 80  # 最终数量限制500个
+    LOW_CORR_N = 10  # 低相关性策略选50个
     LIMIT_CORR_VAL = 0.05  # 相关系数阈值0.5
 
     # 指标配置：列名 -> (方向, 权重)
@@ -159,13 +163,13 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
         'total+盈亏比': ('positive', 2),  # 盈亏比至少1.5
     }
     Force_CONFIG = {
-        'total+总收益率%': ('positive', 10.5),  # 总收益率至少20%
+        'total+总收益率%': ('positive', 12.5),  # 总收益率至少20%
         'total+交易次数': ('positive', 3),  # calmar至少0.5
         'total+calmar比率': ('positive', -0.5),  # calmar至少0.5
         'total+交易胜率%': ('positive', 50),  # 交易胜率至少45%
-        'total+盈亏比': ('positive', 1.85),  # 盈亏比至少1.5
+        'total+盈亏比': ('positive', 2),  # 盈亏比至少1.5
         'total+sharpe比率': ('positive', 2.5),  # sharpe至少1.0
-        'total+最大回撤%': ('negative', 10),  # 最大回撤不超过30%
+        'total+最大回撤%': ('negative', 6),  # 最大回撤不超过30%
     }
     # start_time = BACKTEST_CONFIG.get('start_date')
     # end_time = BACKTEST_CONFIG.get('end_date')
@@ -180,7 +184,7 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
 def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg,run_l_s = [True,True],run_opt = True,run_opt_filter = True):
     n1 ,n2,n3 = Ns
 
-    SAVE_DIR_PATH = os.path.join(os.path.dirname(__file__),rf'滚动测试文件')
+    SAVE_DIR_PATH = os.path.join(os.path.dirname(__file__),rf'滚动信号结果')
     os.makedirs(SAVE_DIR_PATH, exist_ok=True)
     roll_signal_path = os.path.join(os.path.dirname(__file__),r'滚动测试文件')
 
@@ -190,9 +194,12 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
     STRATEGY_PARAMS_CONFIG_short = {}
     win_label = {}
     for symbol_id in code_ids:
+        # r"MCLmain_entries_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
 
-        filter_path = rf"{roll_signal_path}\filter_test_results\{symbol_id}_filters_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
-        signal_path = rf"{roll_signal_path}\entry_test_results\{symbol_id}_entries_20251001_20260630_rolling_1_1_全量滚动窗口筛选结果_2.csv"
+        filter_path = rf"{roll_signal_path}\filter_test_results\{symbol_id}_filters_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
+        signal_path = rf"{roll_signal_path}\entry_test_results\{symbol_id}_entries_20251101_20260630_rolling_4_1_全量滚动窗口筛选结果_2.csv"
+
+
         long_filter_list, short_filter_list, filter_window_labels = get_fliter(filter_path)
         long_signal_list, short_signal_list, signal_window_labels = get_signal(signal_path)
         win_label = set(filter_window_labels) & set(signal_window_labels)
@@ -229,18 +236,18 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
             BACKTEST_CONFIG['direction_long'] = True
             if run_opt and run_l_s[0]:
                 run_optimization_batch( code_ids=code_ids,
-                                    start=start,
-                                    end=end,
-                                    output_dir=output_dir_long,
-                                    market_data_paths=MK_DATA_PATHS,
-                                    strategy_config=STRATEGY_PARAMS_CONFIG_long,
-                                    objectives_config=OBJECTIVES_CONFIG,
-                                    backtest_config=BACKTEST_CONFIG,
-                                    save_raw_force_filter_config = SAVE_RAW_FORCE_FILTER_CONFIG,
-                                    population_size=OPTIMIZATION_CONFIG["population_size"],
-                                    n_generations=OPTIMIZATION_CONFIG["n_generations"]  ,
-                                    num_processes=10,
-                                )
+                                        start=start,
+                                        end=end,
+                                        output_dir=output_dir_long,
+                                        market_data_paths=MK_DATA_PATHS,
+                                        strategy_config=STRATEGY_PARAMS_CONFIG_long,
+                                        objectives_config=OBJECTIVES_CONFIG,
+                                        backtest_config=BACKTEST_CONFIG,
+                                        save_raw_force_filter_config = SAVE_RAW_FORCE_FILTER_CONFIG,
+                                        population_size=OPTIMIZATION_CONFIG["population_size"],
+                                        n_generations=OPTIMIZATION_CONFIG["n_generations"]  ,
+                                        num_processes=5,
+                                        )
             if run_opt_filter and run_l_s[0]:
                 for code_id in code_ids:
                     try:
@@ -263,7 +270,7 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
                                        save_raw_force_filter_config=SAVE_RAW_FORCE_FILTER_CONFIG,
                                        population_size=OPTIMIZATION_CONFIG["population_size"],
                                        n_generations=OPTIMIZATION_CONFIG["n_generations"],
-                                       num_processes=10,
+                                       num_processes=5,
                                        )
             if run_opt_filter and run_l_s[1]:
                 for code_id in code_ids:
@@ -278,9 +285,9 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
 if __name__ == "__main__":
     # global PCT_N, Force_N, LIMIT_N, LOW_CORR_N, LIMIT_CORR_VAL, BACKTEST_CONFIG, METRICS_CONFIG, Force_CONFIG
 
-    OPTIMIZATION_CONFIG = {"population_size": 3000,"n_generations": 700}
-    start = datetime(2025, 12, 1)
-    end = datetime(2026, 7, 1)
+    OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 800}
+    start = datetime(2026, 1, 1)
+    end = datetime(2026, 7, 6)
     BACKTEST_CONFIG = {
                         "direction_long": True,
                         "ignore_new_entry": True,
@@ -301,10 +308,10 @@ if __name__ == "__main__":
                     'trailing_stop^84^2.5', 'trailing_stop^84^2.0',
                      'trailing_stop^84^3.0',
                     ]
-    # Ns = (3,3,2)
+    # Ns = (3,3,2),
 
-    for Ns in [(3,2,3),(4,2,3),(4,2,4)]:
-        code_ids = ['GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:]
+    for Ns in [(3,3,2),(2,4,2),(2,2,4),(4,4,2),(2,2,3),(3,3,3),(4,2,2)][2:]:
+        code_ids = ['MGCmain', 'SILmain',  'MHGmain','MCLmain','GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
         run_l_s = [True, True]
         run_opt = 1
         run_opt_filter = True

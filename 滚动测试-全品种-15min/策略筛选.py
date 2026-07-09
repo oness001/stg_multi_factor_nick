@@ -757,7 +757,7 @@ def select_low_correlation_strategies(corr_matrix: pd.DataFrame,
 
 
 # ==================== 主流程 ====================
-def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
+def plot_equity_curves0(df_jz, symbol_code, result_dir, all_result_dir=None,
                        start_time=None, end_time=None):
 
     config = {
@@ -892,7 +892,7 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
     # 保存图片
     fig_path = Path(result_dir) / f'{symbol_code}_equity_curves.png'
     try:
-        fig.savefig(fig_path, dpi=100, bbox_inches='tight')
+        fig.savefig(fig_path, dpi=500, bbox_inches='tight')
         logger.info(f"保存净值曲线图: {fig_path}")
     except Exception as e:
         logger.error(f"保存图片失败 {fig_path}: {e}")
@@ -906,6 +906,182 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
             shutil.copy(fig_path, dest_path)
         except Exception as e:
             logger.warning(f"复制图片到汇总目录失败: {e}")
+
+# ==================== 主流程 ====================
+def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
+                       start_time=None, end_time=None):
+
+
+
+    config = {
+        'figsize': (18, 12),
+        'linewidth_strategy': 0.8,
+        'linewidth_benchmark': 1.5,
+        'xtick_interval': 200,
+        'grid_alpha': 0.3,
+        'benchmark_color': 'red',
+        'vline_start_color': 'green',
+        'vline_end_color': 'purple',
+    }
+
+    # 筛选策略列（包含 "|" 的列名）
+    strategy_cols = [col for col in df_jz.columns if ( "|" in col) & ( "&" in col)]
+    df_jz['meanjz'] = df_jz[strategy_cols].mean(axis=1)  # 计算策略组合
+    df_jz_raw = df_jz.copy()
+
+
+    if not strategy_cols and 'close' not in df_jz.columns:
+        logger.warning(f"没有可绘制的数据: {symbol_code}")
+        return
+
+    # 创建图表
+    fig, axs = plt.subplots(3,1,height_ratios=[1,0.5,0.5],figsize=config['figsize'])
+    ax,ax2,ax3 = axs
+
+    # 绘制各策略曲线
+    df_jz0 = pd.DataFrame()
+    st_time_list = []
+    for st, df00 in df_jz.resample('1MS', on='datetime'):
+
+        df00 = df00.reset_index(drop=True).copy()
+        df00['datetime'] = pd.to_datetime(df00['datetime'], utc=True)
+        # 过滤当月数据不足2天的无效月份
+        if df00['datetime'].max() - df00['datetime'].min() < pd.Timedelta(days=2):
+            continue
+        df00[strategy_cols] = df00[strategy_cols] / df00[strategy_cols].iloc[0]
+        df00['meanjz'] = df00['meanjz'] / df00['meanjz'].iloc[0]
+        df00['close'] = df00['close'] / df00['close'].iloc[0]
+        st_time_list.append(df00['datetime'].iloc[0])
+        df_jz0 = pd.concat([df_jz0, df00], ignore_index=True)
+
+    # 绘图：绑定datetime作为X轴，修复分割线错位问题
+    for col in strategy_cols + ['close', 'meanjz']:
+        if col in ['meanjz']:
+            ax.plot(
+                 df_jz0[col],
+                label=col,
+                color='red',
+                linewidth=config['linewidth_benchmark']
+            )
+        if col in [ 'close']:
+            ax.plot(df_jz0[col],
+                label=col,
+                color='black',
+                linewidth=config['linewidth_benchmark']
+            )
+        else:
+            ax.plot(df_jz0[col],
+                label=col,
+                linewidth=config['linewidth_strategy']
+            )
+    # 绘制月度分割竖虚线（坐标体系匹配后会正确落在每月起始位置）
+    for st0 in df_jz0[df_jz0['datetime'].isin(st_time_list)].index:
+        ax.axvline(
+            x=st0,
+            color=config['vline_start_color'],
+            linestyle='--',
+            linewidth=1.5,
+            alpha=0.8
+        )
+    if start_time is not None and end_time is not None:
+        start_idx = df_jz0[df_jz0['datetime'] >= pd.to_datetime(start_time,utc=True)].index[0]
+        end_idx = df_jz0[df_jz0['datetime'] <= pd.to_datetime(end_time,utc=True)].index[-1]
+    ax.axvspan(start_idx - 0.5, end_idx + 0.5, color='yellow', alpha=0.2, zorder=0)
+    # 图表基础配置
+    ax.set_title(f'{symbol_code} 选中策略净值曲线（月度归一化）', fontsize=16)
+    ax.grid(True, alpha=config['grid_alpha'])
+    ax.set_xlabel('时间', fontsize=12)
+    ax.set_xticks(df_jz0.index[::100], df_jz0['datetime'].dt.strftime('%Y-%m-%d')[::100], rotation=45)
+    ax.set_ylabel('归一化净值（每月初基准=1）', fontsize=12)
+
+    plt.tight_layout()  # 自动适配布局，防止标签被截断
+
+
+    res = metrics_from_jz(df_jz_raw['meanjz'],
+                        time_series=df_jz_raw['datetime'],
+                        strategy_name = "meanjz",
+                        time_start = None,
+                        annual_days = 365
+                        )
+    # 去掉 "total+" / "{date}+" 前缀，让所有行共享同一组列名
+    res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
+    res = {"標記": df_jz_raw['datetime'].min(), **res}
+    res_jz = [res]
+    for st,df00 in df_jz_raw.resample('1MS',on='datetime'):
+        df00 = df00.reset_index(drop=True).copy()
+        df00['meanjz'] = df00['meanjz']/df00['meanjz'].iloc[0]
+        res = metrics_from_jz(
+            df00['meanjz'],
+            time_series=df00['datetime'],
+            strategy_name="meanjz",
+            time_start=st,
+            annual_days=365
+        )
+        res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
+        res = {"標記": st.strftime("%Y-%m-%d"), **res}
+        res_jz.append(res)
+
+    period_df = pd.DataFrame(res_jz)
+    period_df_str = period_df.to_string()
+
+    def signed_bars(ax, x, vals, cmap_pos='#4C9F70', cmap_neg='#D62828',start_time=start_time,end_time=end_time):
+        vals = pd.Series(vals, dtype=float)
+        xx = pd.to_datetime(x,utc=True)
+
+        x_tick_label = [i for i in range(0, len(x))]
+        ax.set_xticks(x_tick_label)
+        ax.set_xticklabels(x, ha='right')
+        colors = [cmap_pos if v >= 0 else cmap_neg for v in vals]
+
+        ax.bar(x_tick_label, vals, color=colors,width =0.5)
+        ax.axhline(0, color='black', linewidth=0.6)
+
+        # 在时间范围内添加背景色高亮
+        if start_time is not None and end_time is not None:
+            start_dt = pd.to_datetime(start_time, utc=True)
+            end_dt = pd.to_datetime(end_time, utc=True)
+
+            start_idx = None
+            end_idx = None
+            for i, dt in enumerate(xx):
+                if start_idx is None and dt >= start_dt:
+                    start_idx = i
+                if dt <= end_dt:
+                    end_idx = i
+
+            if start_idx is not None and end_idx is not None and start_idx <= end_idx:
+                ax.axvspan(start_idx - 0.5, end_idx + 0.5, color='yellow', alpha=0.2, zorder=0)
+
+        return ax
+
+    period_df = period_df.iloc[1:]
+    ax2 = signed_bars(ax2, period_df['標記'].tolist(), period_df['总收益率%'].tolist(), cmap_pos='#4C9F70', start_time=start_time,end_time=end_time)
+    ax3.text(0.1, 0.1, period_df_str, transform=ax3.transAxes,fontsize=12)
+
+    fig.tight_layout()
+    # plt.show()
+    # exit()
+
+    # 保存图片
+    fig_path = Path(result_dir) / f'{symbol_code}_equity_curves.png'
+    try:
+        fig.savefig(fig_path, dpi=500, bbox_inches='tight')
+        logger.info(f"保存净值曲线图: {fig_path}")
+    except Exception as e:
+        logger.error(f"保存图片失败 {fig_path}: {e}")
+    finally:
+        plt.close(fig)
+
+    # 复制到汇总目录
+    if all_result_dir is not None:
+        dest_path = Path(all_result_dir) / f'{symbol_code}_equity_curves.png'
+        try:
+            shutil.copy(fig_path, dest_path)
+        except Exception as e:
+            logger.warning(f"复制图片到汇总目录失败: {e}")
+
+
+
 
 def save_final_results(strategies: List[str],
                        output_dir: str,
@@ -929,6 +1105,7 @@ def save_final_results(strategies: List[str],
     if all_result_dir is not None:
         all_result_base = Path(all_result_dir)
         all_result_base.mkdir(parents=True, exist_ok=True)
+    # matplotlib.use('tkAgg')
 
     df_jz = df_jz0.copy()
     df_pos = df_position0.copy()
@@ -983,20 +1160,8 @@ def save_final_results(strategies: List[str],
         df_pos.to_csv(pos_path, index=False, encoding='utf-8-sig')
         logger.info(f"保存持仓数据: {pos_path}")
     # 3. 保存持仓数据和净值曲线（如果有回测结果）
-    strategy_cols = [col for col in df_jz.columns if "|" in col]
-
-    # df_jz['meanjz'] = df_jz[strategy_cols].mean(axis=1)  # 计算策略组合
-    # res = metrics_from_jz(
-    #     df_jz['meanjz'],
-    #     time_series=df_jz['datetime'],
-    #     strategy_name = "meanjz",
-    #     time_start = None,
-    #     annual_days = 365
-    #     )
-    # print(res)
-    # input()
-
     if not df_jz.empty:
+
         # --- 净值收益图 ---
         plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir,
                            start_time=start_time, end_time=end_time)
@@ -1078,16 +1243,16 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
         df_pos_end = df_pos_end[[i for i in df_pos_end.columns if (i in  selected_strategies) or( '|' not in i) ]].copy()
 
 
-        df_jz_end0 = df_jz_end.copy()
-        selected_strategies0 = selected_strategies
-        df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].map(lambda x: np.nan if x >-10 else  np.nan )
-        con0 = (df_jz_end0["datetime"]==start_time)|(df_jz_end0["datetime"]==end_time)
-        start_time_dt = df_jz_end0[df_jz_end0["datetime"]>=start_time]["datetime"].min()
-        end_time_dt = df_jz_end0[df_jz_end0["datetime"]>=end_time]["datetime"].min()
-        con0 = (df_jz_end0["datetime"]==start_time_dt)|(df_jz_end0["datetime"]==end_time_dt)
-        df_jz_end0.loc[con0, selected_strategies0] = df_jz_end.loc[con0,selected_strategies0]
-        df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].ffill().fillna(1)
-        df_jz_end[selected_strategies0] = df_jz_end[selected_strategies0] / df_jz_end0[selected_strategies0]
+        # df_jz_end0 = df_jz_end.copy()
+        # selected_strategies0 = selected_strategies
+        # df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].map(lambda x: np.nan if x >-10 else  np.nan )
+        # con0 = (df_jz_end0["datetime"]==start_time)|(df_jz_end0["datetime"]==end_time)
+        # start_time_dt = df_jz_end0[df_jz_end0["datetime"]>=start_time]["datetime"].min()
+        # end_time_dt = df_jz_end0[df_jz_end0["datetime"]>=end_time]["datetime"].min()
+        # con0 = (df_jz_end0["datetime"]==start_time_dt)|(df_jz_end0["datetime"]==end_time_dt)
+        # df_jz_end0.loc[con0, selected_strategies0] = df_jz_end.loc[con0,selected_strategies0]
+        # df_jz_end0[selected_strategies0] = df_jz_end0[selected_strategies0].ffill().fillna(1)
+        # df_jz_end[selected_strategies0] = df_jz_end[selected_strategies0] / df_jz_end0[selected_strategies0]
         # print(df_jz_end0.tail())
         # print(df_jz_end.tail())
         # exit()

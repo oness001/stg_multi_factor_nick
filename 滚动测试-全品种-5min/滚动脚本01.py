@@ -222,8 +222,8 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
             os.makedirs(output_dir_short, exist_ok=True)
 
             st,et = winlabel0.split('_')
-            st = pd.to_datetime(st +" 22:00:00")
-            et = pd.to_datetime(et +" 22:00:00")
+            st = pd.to_datetime(st + " 22:00:00")
+            et = pd.to_datetime(et + " 22:00:00")
             # st = pd.to_datetime(st)
             # et = pd.to_datetime(et)
 
@@ -304,7 +304,7 @@ if __name__ == "__main__":
                     ]
     # Ns = (3,3,2)(3,2,3),
 
-    for Ns in [(4,2,3),(4,2,4)]:
+    for Ns in [(3,3,3),(3,3,2),(2,2,2)]:
         code_ids = ['GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
         run_l_s = [True, True]
         run_opt = 1

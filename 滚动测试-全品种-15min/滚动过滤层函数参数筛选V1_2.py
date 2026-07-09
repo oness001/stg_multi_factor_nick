@@ -53,17 +53,21 @@ from filter_all_param import test_filters_long, test_filters_short, test_filters
 # 全局配置
 # =====================================================================
 
-# 多进程配置
-USE_MULTIPROCESSING = True       # 是否启用多进程加速（信号数量较多时建议开启）
-MP_NUM_WORKERS = 20               # 多进程工作进程数
 
+USE_MULTIPROCESSING = True       # 是否启用多进程加速（信号数量较多时建议开启）
+MP_NUM_WORKERS = 4              # 多进程工作进程数
 # 品种与频率配置
-CODE_IDS = ["GCmain", "SImain", "CLmain", "HGmain", "ZSmain",
-            "ZLmain", "ZMmain", "ZWmain", "ZCmain"][:]
+CODE_IDS = ["MGCmain", "SILmain", "MCLmain", "MHGmain", "ZSmain","GCmain", "SImain", "CLmain", "HGmain", "ZSmain",
+            "ZLmain", "ZMmain", "ZWmain", "ZCmain","BTCUSDT","ETHUSDT","DOGEUSDT","SOLUSDT"][:4]
 FREQUENCY = "15min"
 
+# 市场数据路径配置
 frequency = FREQUENCY
 MARKET_DATA_PATHS = {
+    "MGCmain": rf"D:\贵金属_data\comex_GCmain_{frequency}.csv",
+    "SILmain": rf"D:\贵金属_data\comex_SImain_{frequency}.csv",
+    "MCLmain": rf"D:\贵金属_data\comex_CLmain_{frequency}.csv",
+    "MHGmain": rf"D:\贵金属_data\comex_HGmain_{frequency}.csv",
     "GCmain": rf"D:\贵金属_data\comex_GCmain_{frequency}.csv",
     "SImain": rf"D:\贵金属_data\comex_SImain_{frequency}.csv",
     "CLmain": rf"D:\贵金属_data\comex_CLmain_{frequency}.csv",
@@ -73,57 +77,41 @@ MARKET_DATA_PATHS = {
     "ZMmain": rf"D:\贵金属_data\comex_ZMmain_{frequency}.csv",
     "ZWmain": rf"D:\贵金属_data\comex_ZWmain_{frequency}.csv",
     "ZCmain": rf"D:\贵金属_data\comex_ZCmain_{frequency}.csv",
-    "USDCNH": rf"D:\IB_CTA_SYS\ib_data_sv\USDCNH_15m_UTC.csv",
+    "BTCUSDT": rf"D:\贵金属_data\BTCUSDT_{frequency.strip('in')}.csv",
+    "ETHUSDT": rf"D:\贵金属_data\ETHUSDT_{frequency.strip('in')}.csv",
+    "DOGEUSDT": rf"D:\贵金属_data\DOGEUSDT_{frequency.strip('in')}.csv",
+    "SOLUSDT": rf"D:\贵金属_data\SOLUSDT_{frequency.strip('in')}.csv",
 }
 
 # 测试时间范围
-TEST_START = datetime(2025, 10, 1)
+TEST_START = datetime(2025, 11, 1)
 TEST_END = datetime(2026, 6, 30)
 
 # 回测窗口模式配置
 WINDOW_MODE = "rolling"  # 可选值: "rolling" (滚动窗口) | "full" (全量单窗口)
-ROLL_MONTHS = 1       # 每次滚动的回看周期（月数），仅 rolling 模式生效
+ROLL_MONTHS = 4       # 每次滚动的回看周期（月数），仅 rolling 模式生效
 STEP_MONTHS = 1       # 每次滚动的步长（月数），仅 rolling 模式生效
-# TIME_LIST = [
-#     # ("2025-09-30 22:00:00", "2025-12-31 22:00:00"),
-#     ("2025-10-31 22:00:00", "2026-01-31 22:00:00"),
-#     ("2025-11-30 22:00:00", "2026-02-28 22:00:00"),
-#     ("2025-12-31 22:00:00", "2026-03-31 22:00:00"),
-#     ("2026-01-31 22:00:00", "2026-04-30 22:00:00"),
-#     ("2026-02-28 22:00:00", "2026-05-31 22:00:00"),
-#     ("2026-03-31 22:00:00", "2026-06-30 22:00:00"),
-#     # ("2026-04-30 22:00:00", "2026-12-31 22:00:00"),
-#     # ("2026-05-31 22:00:00", "2026-12-31 22:00:00"),
-# ]
+
 TIME_LIST = [
-    ("2025-10-31 22:00:00", "2025-11-30 22:00:00"),
-    ("2025-11-30 22:00:00", "2025-12-31 22:00:00"),
-    ("2025-12-31 22:00:00", "2026-01-31 22:00:00"),
-    ("2026-01-31 22:00:00", "2026-02-28 22:00:00"),
-    ("2026-02-28 22:00:00", "2026-03-31 22:00:00"),
-    ("2026-03-31 22:00:00", "2026-04-30 22:00:00"),
-    ("2026-04-30 22:00:00", "2026-05-31 22:00:00"),
-    ("2026-05-31 22:00:00", "2026-06-30 22:00:00"),
-]
-TIME_LIST = [
-    ("2025-10-31 22:00:00", "2026-02-28 22:00:00"),
-    ("2025-11-30 22:00:00", "2026-03-31 22:00:00"),
-    ("2025-12-31 22:00:00", "2026-04-30 22:00:00"),
+    # ("2025-10-31 22:00:00", "2026-02-28 22:00:00"),
+    # ("2025-11-30 22:00:00", "2026-03-31 22:00:00"),
+    # ("2025-12-31 22:00:00", "2026-04-30 22:00:00"),
     ("2026-01-31 22:00:00", "2026-05-31 22:00:00"),
-    ("2026-02-28 22:00:00", "2026-06-30 22:00:00"),
-    # ("2026-04-30 22:00:00", "2026-12-31 22:00:00"),
-    # ("2026-05-31 22:00:00", "2026-12-31 22:00:00"),
+    # ("2026-02-28 22:00:00", "2026-06-30 22:00:00"),
+
 ]
+
+
+
 # 数据缓冲配置
 BUFFER_DAYS = 20      # 历史数据缓冲天数（用于指标预热）
 
 # 输出目录
-OUTPUT_DIR = r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动测试文件\filter_test_results"
+OUTPUT_DIR = rf"{os.path.dirname(os.path.abspath(__file__))}\滚动测试文件\filter_test_results"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 # 回测配置
 BACKTEST_CONFIG = {
-    "pos_mode": 9,
-    "fees": 0.0002   # 0.0005
+    "fees": 0.0002,
 }
 
 # filter_name 筛选强过滤
