@@ -11,7 +11,6 @@
 """
 
 import os
-import sys
 from datetime import datetime
 from functools import partial
 from multiprocessing import Pool
@@ -21,7 +20,6 @@ import matplotlib as mpl
 mpl.use('tkAgg')  # 必须在 pyplot 之前设置 backend
 mpl.rcParams['font.family']='SimHei'  # 显示中文
 mpl.rcParams['axes.unicode_minus'] = False  # 显示负号
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
@@ -41,7 +39,7 @@ pd.set_option('display.float_format', lambda x: '%.4f' % x)
 
 # 本地模块导入
 from cal_func.indicators import *
-from cal_func.entry_pool import *
+from cal_func.new.entry_pool import *
 from entry_all_param import test_entries_long, test_entries_short, test_entries_vol
 
 

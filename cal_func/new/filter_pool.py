@@ -1,7 +1,6 @@
-import os
-import sys
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-
+import numpy as np
+import pandas as pd
+import talib
 
 from indicators import *
 
@@ -634,6 +633,35 @@ if True:
         close = market_df['close'].values
         direction = Ma_Atr_Direction(high, low, close, N1, N2, N3)
         return direction == -1
+
+    def stoch_k_lower_d(market_df: pd.DataFrame, N1: int = 5, N2: int = 3, N3: int = 3) -> np.ndarray:
+        high = market_df['high'].values
+        low = market_df['low'].values
+        close = market_df['close'].values
+        slowk, slowd = talib.STOCH(high, low, close, fastk_period=N1, slowk_period=N2, slowd_period=N3)
+        return slowk <= slowd
+
+    def kdj_k_lower_d(market_df: pd.DataFrame, N1: int = 5, N2: int = 3, N3: int = 3) -> np.ndarray:
+        high = market_df['high'].values
+        low = market_df['low'].values
+        close = market_df['close'].values
+        k, d = talib.STOCH(high, low, close, fastk_period=N1, slowk_period=N2, slowk_matype=talib.MA_Type.EMA, slowd_period=N3, slowd_matype=talib.MA_Type.EMA)
+        return k <= d
+
+    def smi_k_lower_d(market_df: pd.DataFrame, N1: int = 5, N2: int = 3, N3: int = 3, T4: str = "EMA") -> np.ndarray:
+        high = market_df['high'].values
+        low = market_df['low'].values
+        close = market_df['close'].values
+        smi, slowd = SMI(high, low, close, fastk_period=N1, slowk_period=N2, slowd_period=N3, MA_Type=T4)
+        return smi <= slowd
+
+    def rvi_lower_signal(market_df: pd.DataFrame, N1: int = 5, N2: int = 3, T3: str = "EMA") -> np.ndarray:
+        open = market_df['open'].values
+        high = market_df['high'].values
+        low = market_df['low'].values
+        close = market_df['close'].values
+        rvi, signal_line = Relative_Vigor_Index(open, high, low, close, firstperiod=N1, secondperiod=N2, MA_Type=T3)
+        return rvi <= signal_line
 
 
 # 基于超买超卖过滤

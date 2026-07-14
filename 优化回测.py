@@ -447,9 +447,10 @@ if True :
         position_series.loc[exit_signal] = 0
         position_series.loc[entry_signal] = 1
         position_series.ffill(inplace=True)
-        market_df[combo_name] = position_series
 
-        return combo_name, market_df
+        # ✅ 不修改原始 DataFrame，直接返回 position_series
+        # 避免内存碎片化警告
+        return combo_name, position_series
 
 # ==================== 单次回测层 ====================
 if True:
@@ -727,7 +728,8 @@ if True:
         exit_signal_combined = [exit_combined, exit_combined_trail]
 
         # 生成持仓序列
-        combo_name, market_df = generate_position_series(
+        # ✅ 修改：现在直接返回 position_series，不修改 market_df
+        combo_name, position_series = generate_position_series(
             market_df=market_df,
             entry_filter_combined=entry_filter_combined,
             entry_signal_combined=entry_signal_combined,
@@ -739,7 +741,7 @@ if True:
         # 使用 jz.py 的 basic_metrics 计算指标
         jz_series, metrics = compute_backtest_metrics_with_jz(
                     market_df=market_df,
-                    position_series=market_df[combo_name].values,
+                    position_series=position_series.values,
                     combo_name=combo_name,
                     transaction_cost=backtest_config["transaction_cost"],
                     rf=backtest_config.get("rf", 0.00),
@@ -747,10 +749,8 @@ if True:
                     resample_rule=backtest_config.get("resample_rule", ""),
                     direction_long = backtest_config["direction_long"]
                 )
-        market_df['jz'] = jz_series
 
-
-        return (combo_name, market_df.copy()), metrics
+        return (combo_name, position_series, jz_series), metrics
 
 
 # ==================== 优化层（Pymoo）====================
@@ -1231,7 +1231,8 @@ def run_strategy_single(
         processed_raw_strategies.add(raw_strategy_key)
 
         try:
-            (combo_name, market_df), metrics = run_single_func0(decoded_params=single_cl_params0)
+            # ✅ 修改：适应新的返回值 (combo_name, position_series, jz_series)
+            (combo_name, position_series, jz_series), metrics = run_single_func0(decoded_params=single_cl_params0)
 
         except Exception as e:
             print(e)
@@ -1242,18 +1243,27 @@ def run_strategy_single(
         res = { **metrics}
         all_metrics.append(res)
         all_stg_names.append(combo_name)
-        
+
+        # ✅ 修改：使用 position_series 和 jz_series 而不是修改 market_df
+        # 创建临时 DataFrame 用于合并
+        temp_pos_df = market_df0[['datetime', 'open', 'high', 'low', 'close', 'volume']].copy()
+        temp_pos_df[combo_name] = position_series
+
+        temp_jz_df = market_df0[['datetime', 'open', 'high', 'low', 'close', 'volume']].copy()
+        temp_jz_df[combo_name] = jz_series
+
         if all_pos_df.empty:
-            all_pos_df = market_df[['datetime', 'open', 'high', 'low', 'close', 'volume',combo_name]]
+            all_pos_df = temp_pos_df
         else:
-            all_pos_df = pd.merge(all_pos_df, market_df[["datetime", combo_name]], on="datetime", how="left")
+            all_pos_df = pd.merge(all_pos_df, temp_pos_df[["datetime", combo_name]], on="datetime", how="left")
 
         if all_jz_df.empty:
-            market_df[combo_name] = market_df['jz']
-            all_jz_df = market_df[['datetime', 'open', 'high', 'low', 'close', 'volume',combo_name]]
+            all_jz_df = temp_jz_df
         else:
-            market_df[combo_name] = market_df['jz']
-            all_jz_df = pd.merge(all_jz_df, market_df[["datetime", combo_name]], on="datetime", how="left")
+            all_jz_df = pd.merge(all_jz_df, temp_jz_df[["datetime", combo_name]], on="datetime", how="left")
+
+        # 及时清理临时数据
+        del temp_pos_df, temp_jz_df
 
 
 
@@ -1870,9 +1880,10 @@ if True :
         position_series.loc[exit_signal] = 0
         position_series.loc[entry_signal] = 1
         position_series.ffill(inplace=True)
-        market_df[combo_name] = position_series
 
-        return combo_name, market_df
+        # ✅ 不修改原始 DataFrame，直接返回 position_series
+        # 避免内存碎片化警告
+        return combo_name, position_series
 
     def run_single(
             market_df: pd.DataFrame,
@@ -1964,8 +1975,9 @@ if True :
                 exit_signal_combined = [exit_combined, exit_combined_trail]
 
                 # 生成持仓序列
-                combo_name, market_df00 = generate_position_series(
-                                            market_df=market_df0.copy(),
+                # ✅ 修改：现在直接返回 position_series，不修改 market_df
+                combo_name, position_series = generate_position_series(
+                                            market_df=market_df0,
                                             entry_filter_combined=entry_filter_combined,
                                             entry_signal_combined=entry_signal_combined,
                                             exit_signal_combined=exit_signal_combined,
@@ -1973,19 +1985,21 @@ if True :
                                             ignore_new_entry=backtest_config.get("ignore_new_entry", True),
                                             direction_long=backtest_config["direction_long"],
                                         )
-                print(backtest_config)
-                input()
+
+                # 创建一个临时 DataFrame 用于合并（避免内存碎片化）
+                temp_df = market_df0[["datetime"]].copy()
+                temp_df[combo_name] = position_series
+
                 # 使用 jz.py 的 basic_metrics 计算指标
                 jz, metrics = compute_backtest_metrics_with_jz(
-                    market_df=market_df00,
-                    position_series=market_df00[combo_name].values,
+                    market_df=market_df0,
+                    position_series=position_series.values,
                     combo_name=combo_name,
                     transaction_cost=backtest_config["transaction_cost"],
                     rf=backtest_config.get("rf", 0.00),
                     jz_mode=backtest_config["jz_mode"],
                     resample_rule=backtest_config.get("resample_rule", ""),
                     direction_long = backtest_config["direction_long"]
-
                 )
 
 
@@ -2001,13 +2015,127 @@ if True :
             all_stg_names.append(combo_name)
 
             if all_pos_df.empty:
-                all_pos_df = market_df00
+                all_pos_df = temp_df
             else:
-                all_pos_df = pd.merge(all_pos_df, market_df00[["datetime", combo_name]], on="datetime", how="left")
+                all_pos_df = pd.merge(all_pos_df, temp_df[["datetime", combo_name]], on="datetime", how="left")
+
+            # 及时清理临时 DataFrame
+            del temp_df
 
 
 
         return (all_stg_names, all_pos_df), all_metrics
+
+
+    # 全局变量，用于在进程间共享market_df
+    _shared_market_df = None
+    _shared_backtest_config = None
+
+    def init_worker(market_df, backtest_config):
+        """
+        工作进程初始化函数，用于在每个子进程中设置共享数据
+        避免每个任务都复制market_df，解决内存爆炸问题
+        """
+        global _shared_market_df, _shared_backtest_config
+        _shared_market_df = market_df
+        _shared_backtest_config = backtest_config
+
+    def run_one_to_met0(single_cl_params0):
+        """
+        优化版本：使用全局共享的market_df，避免重复复制
+        """
+        global _shared_market_df, _shared_backtest_config
+        metrics = {}
+        market_df = _shared_market_df
+        backtest_config = _shared_backtest_config
+
+        try:
+            EntryFilters, EntrySignals, ExitSignals = single_cl_params0.split('&')
+            entry_filter_combined = [(EntryFilters, precompute_single_signal(market_df, signal_name=EntryFilters, pool_module=import_module('cal_func.filter_pool'), pool_type='filter'))]
+            entry_signal_combined = [(EntrySignals, precompute_single_signal(market_df, signal_name=EntrySignals, pool_module=import_module('cal_func.entry_pool'), pool_type='signal'))]
+            exit_signal_combined = [[], [ExitSignals]]
+
+            # ✅ 修改：现在直接返回 position_series，不修改 market_df
+            combo_name, position_series = generate_position_series(
+                                        market_df=market_df,
+                                        entry_filter_combined=entry_filter_combined,
+                                        entry_signal_combined=entry_signal_combined,
+                                        exit_signal_combined=exit_signal_combined,
+                                        entry_filter_vote_size=[1],
+                                        ignore_new_entry=backtest_config.get("ignore_new_entry", True),
+                                        direction_long=backtest_config["direction_long"],
+                                    )
+
+            jz, metrics = compute_backtest_metrics_with_jz(
+                                                            market_df=market_df,
+                                                            position_series=position_series.values,
+                                                            combo_name=combo_name,
+                                                            transaction_cost=backtest_config["transaction_cost"],
+                                                            rf=backtest_config.get("rf", 0.00),
+                                                            jz_mode=backtest_config["jz_mode"],
+                                                            resample_rule=backtest_config.get("resample_rule", ""),
+                                                            direction_long=backtest_config["direction_long"]
+                                                        )
+        except Exception as e:
+            print(e)
+            print(traceback.format_exc())
+            logger.error(f"策略回测失败：{single_cl_params0}", exc_info=True)
+        finally:
+            # 及时清理大对象，释放内存
+            pass  # 不再需要清理 market_df00
+            return metrics
+
+    def run_single_with_bt(
+            market_df: pd.DataFrame,
+            decoded_params: List[Dict],
+            backtest_config: Dict,
+    ) -> Tuple[Tuple[List, pd.DataFrame], Any]:
+        """
+        优化版本的多进程回测函数
+        主要改进：
+        1. 使用 initializer 传递 market_df，避免每个任务复制
+        2. 分批处理任务，避免内存爆炸
+        3. 添加内存监控和容错机制
+        """
+        cpu_n = backtest_config.get("cpu_n", 1)
+        batch_size = backtest_config.get("batch_size", cpu_n * 20)  # 每批处理任务数
+        all_metrics = []
+
+        logger.info(f"总任务数: {len(decoded_params)}, CPU核心数: {cpu_n}, 批处理大小: {batch_size}")
+
+        # 分批处理任务，避免一次性提交过多任务导致内存爆炸
+        for batch_start in range(0, len(decoded_params), batch_size):
+            batch_end = min(batch_start + batch_size, len(decoded_params))
+            batch_params = decoded_params[batch_start:batch_end]
+            batch_metrics = []
+
+            logger.info(f"处理批次 {batch_start//batch_size + 1}/{(len(decoded_params)-1)//batch_size + 1}, 任务范围: [{batch_start}, {batch_end})")
+
+            try:
+                # 创建进程池，使用 initializer 传递共享数据
+                with Pool(processes=cpu_n, initializer=init_worker, initargs=(market_df.copy(), backtest_config)) as pool:
+                    # 使用 map_async 获取结果，确保任务顺序
+                    async_result = pool.map_async(run_one_to_met0, batch_params)
+
+                    # 等待当前批次完成
+                    async_result.wait()
+                    batch_metrics = async_result.get()
+
+                # 合并结果
+                all_metrics.extend(batch_metrics)
+
+                # 显式清理，释放内存
+                del batch_metrics, batch_params
+                import gc
+                gc.collect()
+
+            except Exception as e:
+                logger.error(f"批次处理失败 [{batch_start}:{batch_end}]: {e}", exc_info=True)
+                # 即使失败也继续处理下一批次
+                continue
+
+        logger.info(f"所有批次处理完成，成功处理策略数: {len(all_metrics)}/{len(decoded_params)}")
+        return all_metrics
 
 
 

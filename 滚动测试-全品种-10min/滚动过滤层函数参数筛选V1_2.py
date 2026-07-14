@@ -21,7 +21,6 @@ import matplotlib as mpl
 mpl.use('tkAgg')  # 必须在 pyplot 之前设置 backend
 mpl.rcParams['font.family']='SimHei'  # 显示中文
 mpl.rcParams['axes.unicode_minus'] = False  # 显示负号
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
@@ -45,7 +44,7 @@ pd.set_option('display.float_format', lambda x: '%.4f' % x)
 
 # 本地模块导入
 from cal_func.indicators import *
-from cal_func.filter_pool import *
+from cal_func.new.filter_pool import *
 from filter_all_param import test_filters_long, test_filters_short, test_filters_vol
 
 
