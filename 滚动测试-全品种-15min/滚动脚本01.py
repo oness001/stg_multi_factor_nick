@@ -130,12 +130,12 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
     from 策略筛选 import main
 
     # 筛选参数
-    PCT_N = 0.1  # 各维度筛选前/后10%
-    Force_N = 200
+    PCT_N = 0.05  # 各维度筛选前/后10%
+    Force_N = 300
 
     LIMIT_N = 80  # 最终数量限制500个
     LOW_CORR_N = 10  # 低相关性策略选50个
-    LIMIT_CORR_VAL = 0.05  # 相关系数阈值0.5
+    LIMIT_CORR_VAL = 0.1  # 相关系数阈值0.5
 
     # 指标配置：列名 -> (方向, 权重)
     # 方向: 'positive'=越大越好, 'negative'=越小越好
@@ -214,14 +214,14 @@ def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_st
                     {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items': long_filter_list.get(winlabel0)},
                     {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': long_signal_list.get(winlabel0)},
                     # {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': short_signal_list.get(winlabel0)+trailing_stg+['high_tp^30','high_tp^50','high_tp^60','high_tp^80', ]}
-                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': trailing_stg+['high_tp^30','high_tp^50','high_tp^60','high_tp^80', ]}
+                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': ['low_tp^30', 'low_tp^50','low_tp^60', 'low_tp^80', ] +trailing_stg}
                 ]
                 STRATEGY_PARAMS_CONFIG_long = {symbol_id: stg_cfg0,**STRATEGY_PARAMS_CONFIG_long}
                 stg_cfg0 = [
                     {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items':short_filter_list.get(winlabel0)},
                     {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': short_signal_list.get(winlabel0) },
                     # {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': long_signal_list.get(winlabel0) + trailing_stg  }
-                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': ['low_tp^30', 'low_tp^50','low_tp^60', 'low_tp^80', ] + trailing_stg }
+                    {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': ['high_tp^30','high_tp^50','high_tp^60','high_tp^80', ]+ trailing_stg }
                 ]
                 STRATEGY_PARAMS_CONFIG_short = {symbol_id: stg_cfg0, **STRATEGY_PARAMS_CONFIG_short}
 
@@ -293,7 +293,7 @@ if __name__ == "__main__":
 
     OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 400}
     start = datetime(2026, 1, 1)
-    end = datetime(2026, 7, 6)
+    end = datetime(2026, 7, 10)
     BACKTEST_CONFIG = {
                         "direction_long": True,
                         "ignore_new_entry": True,
@@ -316,7 +316,7 @@ if __name__ == "__main__":
     for Ns in [(2,2,2),(2,3,2),(3,3,2),(3,4,2),(4,4,2)][:]:
         code_ids = ['GCmain', 'SImain',  'HGmain','CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
         run_l_s = [True, True]
-        run_opt = 1
+        run_opt = 0
         run_opt_filter = True
         output_dir_long, output_dir_short = main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg,run_l_s,run_opt,run_opt_filter)
 

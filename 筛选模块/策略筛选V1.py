@@ -217,7 +217,6 @@ def filter_group(g, symbol_name="", cl_func_name="", verbose=0):
                 f"p1={row['第一个参数p1']}, 综合分={row['综合分']:.2f}, "
                 f"cl_canshu={row['cl_canshu']}"
             )
-
     return result
 
 
@@ -271,9 +270,7 @@ def main(save_falg_ix = (0,'filter_name')):
     results_list = []
     sym_stats = {}
     for (symbol, cl_func), g in df.groupby(["symbol", "cl_func"]):
-        r = filter_group(
-            g, symbol_name=symbol, cl_func_name=cl_func, verbose=VERBOSE
-        )
+        r = filter_group(g, symbol_name=symbol, cl_func_name=cl_func, verbose=VERBOSE)
         if r is not None and len(r) > 0:
             results_list.append(r)
             sym_stats[symbol] = sym_stats.get(symbol, 0) + len(r)
@@ -326,11 +323,14 @@ def main(save_falg_ix = (0,'filter_name')):
 if __name__ == "__main__":
 
 
-    if 0:
-        INPUT_PATH = r"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\过滤结果-long.csv"
-        OUTPUT_DIR = r"D:\策略多因子系统_V2\滚动测试-全品种-15min\滚动信号结果"
-        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, "入选策略清单-过滤.json")
-        OUTPUT_FULL = os.path.join(OUTPUT_DIR, "入选策略_完整指标快照-过滤.csv")
+    if 1:
+        symbol_id = rf'GCmain'
+        INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\过滤结果-long-{symbol_id}-.csv"
+        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-15min"
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, f"入选策略清单-过滤-{symbol_id}.json")
+        OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选策略_完整指标快照-过滤-{symbol_id}.csv")
 
         DROP_RATIO = 0.20  # 剔除组内最高/最低20%
         MIN_PROFIT_MONTHS = 5  # Step2: 9个月度中盈利月数下限
@@ -351,10 +351,11 @@ if __name__ == "__main__":
         main((0,'filter_name'))
 
     if 1:
-        INPUT_PATH = r"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\信号结果-long.csv"
-        OUTPUT_DIR = r"D:\策略多因子系统_V2\滚动测试-全品种-15min\滚动信号结果"
-        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, "入选策略清单-信号.json")
-        OUTPUT_FULL = os.path.join(OUTPUT_DIR, "入选策略_完整指标快照-信号.csv")
+        INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\信号结果-long-{symbol_id}.csv"
+        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-15min"
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, f"入选策略清单-信号-{symbol_id}.json")
+        OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选策略_完整指标快照-信号-{symbol_id}.csv")
 
         DROP_RATIO = 0.20  # 剔除组内最高/最低20%
         MIN_PROFIT_MONTHS = 5  # Step2: 9个月度中盈利月数下限

@@ -209,10 +209,11 @@ def collect_all_signals(config: List[Dict]) -> Dict[str, List[str]]:
     }
 
 
+
 def print_search_space_stats(
-        config: List[Dict],
-        population_size: int = 100,
-        n_generations: int = 50
+        config,
+        population_size,
+        n_generations
 ) -> None:
     from math import comb
 
@@ -228,7 +229,17 @@ def print_search_space_stats(
     total_evaluations = population_size * n_generations
     coverage = (total_evaluations / total_combinations) * 100
 
-    logger.info(f"总搜索空间: {total_combinations:,} | 覆盖率: {coverage:.6f}%")
+    logger.info(f"总搜索空间: {total_combinations:,}-{n_generations}-{population_size} | 覆盖率: {coverage:.4f}%")
+
+    if coverage > 80:
+        n_generations = int(0.8*total_evaluations//population_size)
+
+        total_evaluations = population_size * n_generations
+        coverage = (total_evaluations / total_combinations) * 100
+        logger.info(f"修正总搜索空间: {total_combinations:,}-{n_generations}-{population_size} | 覆盖率: {coverage:.4f}%")
+
+    return population_size, n_generations
+
 
 
 # ==================== 预计算层 ====================
@@ -934,7 +945,7 @@ def load_market_data(
         start: datetime,
         end: datetime,
         market_data_paths: Dict[str, str],
-        HISTORICAL_BUFFER_DAYS = 300
+        HISTORICAL_BUFFER_DAYS = 10
 ) -> pd.DataFrame:
     """加载并准备市场数据（纯函数）"""
     market_path = market_data_paths.get(code_id)
@@ -1111,6 +1122,7 @@ def run_strategy_optimization(
                         save_raw_force_filter=save_raw_force_filter_config
                     )
 
+    # 运行优化
     # 配置 NSGA-II 算法
     algorithm = NSGA2(
         pop_size=population_size,
@@ -1120,9 +1132,8 @@ def run_strategy_optimization(
         eliminate_duplicates=True
     )
 
-    # 运行优化
+    population_size, n_generations = print_search_space_stats(strategy_config, population_size, n_generations)
     logger.info(f"正在运行优化 (种群大小={population_size}, 迭代代数={n_generations})...")
-    print_search_space_stats(strategy_config, population_size, n_generations)
     res = minimize( problem,
                     algorithm,
                     termination=get_termination("n_gen", n_generations),
@@ -1595,12 +1606,14 @@ if True :
 
         # --- 基础指标 ---
         total_return = jz_arr[-1] - 1
-        total_days = (
-                (datetime_arr[-1] - datetime_arr[0]).astype('timedelta64[s]')
-                .astype(np.float64) / (24 * 3600)
-        )
+        # total_days = (
+        #         (datetime_arr[-1] - datetime_arr[0]).astype('timedelta64[s]').astype(np.float64) / (24 * 3600)
+        # )
+        total_days = (datetime_arr[-1] - datetime_arr[0]) / np.timedelta64(1, 's') / (24 * 3600)
+
         time_diffs_s = (
-            np.diff(datetime_arr).astype('timedelta64[s]').astype(np.float64)
+            np.diff(datetime_arr).astype('timedelta64[s]')
+            .astype(np.float64)
         )
         days_per_bar = np.nanmean(time_diffs_s) / (24 * 3600)
 
@@ -1709,6 +1722,215 @@ if True :
         return jz_arr, metrics
 
 
+    def basic_metricsv3(
+            positions: np.ndarray,
+            close: np.ndarray,
+            open_: np.ndarray,
+            datetime_arr: np.ndarray,
+            strategy_name: str,
+            fees: float = 0.004,
+            rf: float = 0.00,
+            jz_mode: str = "d",
+            time_start: pd.Timestamp | None = None,
+    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+        """Numpy 优化版回测指标计算
+
+        Args:
+            positions: 持仓序列（1=多头, -1=空头, 0=空仓）
+            close: 收盘价序列
+            open_: 开盘价序列
+            datetime_arr: 时间序列（pd.Timestamp 的 numpy 数组）
+            strategy_name: 策略名称标识
+            fees: 单边交易成本比例
+            rf: 无风险收益率
+            jz_mode: 净值模式 ('f'=复利, 'd'=单利)
+            time_start: 子周期起始时间（None 表示全时段）
+
+        Returns:
+            (净值曲线数组, 指标字典)
+        """
+        n = len(positions)
+        if n == 0:
+            return np.array([]), {}
+
+        pos = positions.astype(np.float64)
+
+        # --- 前后位移持仓，用于检测开仓/平仓 ---
+        prev_position = np.empty(n, dtype=np.float64)
+        prev_position[0] = 0.0
+        prev_position[1:] = pos[:-1]
+
+        next_position = np.empty(n, dtype=np.float64)
+        next_position[:-1] = pos[1:]
+        next_position[-1] = 0.0
+
+        is_open_pos = (pos != prev_position) & (pos != 0)
+        is_close_pos = (pos != next_position) & (pos != 0)
+        is_pos_changed = pos != prev_position
+
+        # --- 交易成本 ---
+        fee_arr = fees * (
+                is_open_pos.astype(np.float64) + is_close_pos.astype(np.float64)
+        ) * np.abs(pos)
+
+        # --- 复利收益 ---
+        pct_chg = np.empty(n, dtype=np.float64)
+        pct_chg[0] = 0.0
+        pct_chg[1:] = (close[1:] - close[:-1]) / close[:-1]
+        raw_return = pct_chg * pos
+        raw_return[is_open_pos] = (
+                (close[is_open_pos] / open_[is_open_pos] - 1) * pos[is_open_pos]
+        )
+        net_return = raw_return - fee_arr
+
+        # --- 单利收益 ---
+        open_price = np.where(is_open_pos, open_, np.nan)
+        open_price = pd.Series(open_price).ffill().to_numpy()
+        with np.errstate(divide='ignore', invalid='ignore'):
+            cum_return_no_fee = (close / open_price - 1) * pos
+
+        # --- 累计净值 ---
+        if jz_mode == 'f':
+            jz_arr = np.cumprod(net_return + 1)
+        elif jz_mode == 'd':
+            daily_raw_return = np.empty(n, dtype=np.float64)
+            daily_raw_return[0] = np.nan
+            daily_raw_return[1:] = cum_return_no_fee[1:] - cum_return_no_fee[:-1]
+            daily_raw_return[is_pos_changed] = cum_return_no_fee[is_pos_changed]
+            cumsum_input = daily_raw_return - fee_arr
+            nan_mask = np.isnan(cumsum_input)
+            cumsum_input = np.where(nan_mask, 0.0, cumsum_input)
+            jz_arr = np.cumsum(cumsum_input) + 1
+            jz_arr[nan_mask] = 1.0
+        else:
+            raise ValueError(f"无效的 jz_mode: {jz_mode}")
+
+        # --- 基础指标 ---
+        total_return = jz_arr[-1] - 1
+        total_days = (
+                (datetime_arr[-1] - datetime_arr[0]).astype('timedelta64[s]')
+                .astype(np.float64) / (24 * 3600)
+        )
+        time_diffs_s = (
+            np.diff(datetime_arr).astype('timedelta64[s]').astype(np.float64)
+        )
+        days_per_bar = np.nanmean(time_diffs_s) / (24 * 3600)
+
+        if total_return >= 0:
+            annualized_return = (1 + total_return) ** (365 / total_days) - 1
+        else:
+            annualized_return = -((1 - total_return) ** (365 / total_days) - 1)
+
+        daily_std = np.nanstd(net_return) * np.sqrt(1 / days_per_bar)
+        annualized_std = daily_std * (365 ** 0.5)
+
+        # 最大回撤（正数）
+        running_max = np.maximum.accumulate(jz_arr)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            drawdown = (running_max - jz_arr) / running_max
+        max_drawdown = 0.0 if np.all(np.isnan(drawdown)) else np.nanmax(drawdown)
+
+        # 最大回撤持续时间（天）
+        is_drawdown = jz_arr < running_max
+        prev_is_drawdown = np.concatenate([[False], is_drawdown[:-1]])
+        next_is_drawdown = np.concatenate([is_drawdown[1:], [False]])
+        is_drawdown_start = np.where((~prev_is_drawdown) & is_drawdown)[0]
+        is_drawdown_end = np.where(is_drawdown & (~next_is_drawdown))[0]
+        max_drawdown_duration_days = 0.0 if len(is_drawdown_end) == 0 else np.max(is_drawdown_end - is_drawdown_start + 1) * days_per_bar
+
+
+        # Sharpe / Sortino / Calmar
+        sharpe = (
+            (annualized_return - rf) / annualized_std
+            if annualized_std != 0 else 0.0
+        )
+        negative_returns = net_return[net_return < 0]
+        if len(negative_returns) == 0:
+            sortino = 100
+        else:
+            year_downside_std = (
+                    np.std(negative_returns) * np.sqrt(1 / days_per_bar) * (365 ** 0.5)
+            )
+            sortino = (
+                (annualized_return - rf) / year_downside_std
+                if year_downside_std != 0 else 0.0
+            )
+        calmar = annualized_return / max_drawdown if max_drawdown != 0 else 0.0
+
+        # 总交易成本 & bar 胜率
+        total_cost = np.sum(fee_arr)
+        total_hold_bars = np.sum(pos != 0)
+        bar_win_rate = (
+            np.sum(net_return > 0) / total_hold_bars
+            if total_hold_bars > 0 else 0.0
+        )
+
+        # --- 单笔交易统计 ---
+        bar_index = np.arange(n)
+        open_index_arr = np.where(is_open_pos, bar_index, np.nan)
+        open_index_arr = pd.Series(open_index_arr).ffill().to_numpy()
+
+        # 安全地处理 NaN 值：将 NaN 替换为 0（这些位置不会被用于计算）
+        open_index_arr = np.nan_to_num(open_index_arr, nan=0.0).astype(np.int64)
+        trade_duration = np.where(
+            is_close_pos, bar_index - open_index_arr + 1, np.nan
+        )
+        trades_count = int(np.sum(~np.isnan(trade_duration)))
+
+        if trades_count == 0:
+            avg_hold_days = 0.0
+            trade_win_rate = 0.0
+            profit_factor = 0.0
+        else:
+            avg_hold_days = np.nansum(trade_duration) / trades_count * days_per_bar
+            trade_pnl = np.where(
+                is_close_pos, cum_return_no_fee - 2 * fees, np.nan
+            )
+            valid_mask = ~np.isnan(trade_pnl)
+            is_profit = (trade_pnl > 0) & valid_mask
+            is_loss = (trade_pnl <= 0) & valid_mask
+            win_count = int(np.sum(is_profit))
+            loss_count = int(np.sum(is_loss))
+            trade_win_rate = win_count / trades_count
+            avg_win = np.mean(trade_pnl[is_profit]) if win_count > 0 else 0.0
+            avg_loss = np.mean(trade_pnl[is_loss]) if loss_count > 0 else 0.0
+            profit_factor = -avg_win / avg_loss if avg_loss != 0 else 100
+
+        # --- 组装结果 ---
+        metrics = {
+            "总收益率%": float(round(total_return * 100, 3)),
+            "年化收益率%": float(round(annualized_return * 100, 3)),
+            "最大回撤%": float(round(max_drawdown * 100, 3)),
+            "最大回撤持续天数": float(round(max_drawdown_duration_days, 3)),
+            "sharpe比率": float(round(sharpe, 3)),
+            "sortino比率": float(round(sortino, 3)),
+            "calmar比率": float(round(calmar, 3)),
+            "年化波动率%": float(round(annualized_std * 100, 3)),
+            "日波动率%": float(round(daily_std * 100, 3)),
+            "均持天数": float(round(avg_hold_days, 3)),
+            "交易次数": float(trades_count),
+            "交易胜率%": float(round(trade_win_rate * 100, 3)),
+            "盈亏比": float(round(profit_factor, 3)),
+            "bar胜率%": float(round(bar_win_rate * 100, 3)),
+            "总交易成本%": float(round(total_cost * 100, 3)),
+        }
+
+        if time_start is None:
+            metrics = {f"total+{k}": v for k, v in metrics.items()}
+            metrics = {
+                **{
+                    "策略名称": strategy_name,
+                    "开始时间": datetime_arr[0],
+                    "结束时间": datetime_arr[-1],
+                },
+                **metrics,
+            }
+        else:
+            metrics = {f"{time_start:%Y-%m-%d}+{k}": v for k, v in metrics.items()}
+
+        return jz_arr, metrics
+
+
 
     def compute_backtest_metrics_with_jz(
             market_df: pd.DataFrame,
@@ -1746,6 +1968,7 @@ if True :
             mkdf["pos"] = mkdf["pos"]
         else:
             mkdf["pos"] = mkdf["pos"]*-1
+
         # plt.plot(mkdf["pos"])
         # plt.show()
         # 计算全时段指标
@@ -1757,7 +1980,8 @@ if True :
         #     jz_mode=jz_mode,
         #     time_start=None
         # )
-        cum_curve, all_metrics = basic_metricsv2(
+
+        cum_curve, all_metrics = basic_metricsv3(
                 positions=mkdf["pos"].to_numpy(),
                 close=mkdf["close"].to_numpy(),
                 open_=mkdf["open"].to_numpy(),
@@ -2137,6 +2361,44 @@ if True :
         logger.info(f"所有批次处理完成，成功处理策略数: {len(all_metrics)}/{len(decoded_params)}")
         return all_metrics
 
+    def run_single_with_bt_batch(
+            market_df: pd.DataFrame,
+            decoded_params: List[Dict],
+            backtest_config: Dict,
+    ) -> Tuple[Tuple[List, pd.DataFrame], Any]:
+        """
+        优化版本的多进程回测函数
+        主要改进：
+        1. 使用 initializer 传递 market_df，避免每个任务复制
+        2. 分批处理任务，避免内存爆炸
+        3. 添加内存监控和容错机制
+        """
+        cpu_n = backtest_config.get("cpu_n", 1)
+        batch_size = backtest_config.get("batch_size", cpu_n * 20)  # 每批处理任务数
+        all_metrics = []
+
+        logger.info(f"总任务数: {len(decoded_params)}, CPU核心数: {cpu_n}, 批处理大小: {batch_size}")
+        init_worker(market_df.copy(), backtest_config)
+
+        # 分批处理任务，避免一次性提交过多任务导致内存爆炸
+        for single_cl_params0 in decoded_params:
+
+
+            try:
+                metrics0 = run_one_to_met0(single_cl_params0)
+
+                all_metrics.append(metrics0)
+
+
+
+            except Exception as e:
+                logger.error(f"批次处理失败 [{single_cl_params0}]: {e}", exc_info=True)
+                #
+                continue
+
+        logger.info(f"所有批次处理完成，成功处理策略数: {len(all_metrics)}/{len(decoded_params)}")
+        return all_metrics
+
 
 
 def run_optimization_for_single_code(
@@ -2167,6 +2429,7 @@ def run_optimization_for_single_code(
     objectives = objectives_config
     backtest = backtest_config
     save_raw_force_filter_config = save_raw_force_filter_config or {}
+
     return run_strategy_optimization(
                 code_id=code_id,
                 start=start,

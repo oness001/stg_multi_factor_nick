@@ -983,6 +983,7 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
             linewidth=1.5,
             alpha=0.8
         )
+
     if start_time is not None and end_time is not None:
         start_idx = df_jz0[df_jz0['datetime'] >= pd.to_datetime(start_time,utc=True)].index[0]
         end_idx = df_jz0[df_jz0['datetime'] <= pd.to_datetime(end_time,utc=True)].index[-1]
@@ -1221,8 +1222,8 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
 
         # # 第三阶段：低相关性筛选
 
-        df_jz_end_corr = df_jz_end[df_jz_end["datetime"] >= start_time]
-        df_jz_end_corr = df_jz_end_corr[df_jz_end_corr["datetime"] <= end_time]
+        df_jz_end_corr = df_jz_end[df_jz_end["datetime"] >= pd.to_datetime(start_time)]
+        df_jz_end_corr = df_jz_end_corr[df_jz_end_corr["datetime"] <= pd.to_datetime(end_time)]
         df_jz_end_corr = df_jz_end_corr.reset_index(drop=True)
         stg_list = [i for i in df_jz_end_corr.columns if "|" in i]
 

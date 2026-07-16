@@ -926,12 +926,42 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
     # 筛选策略列（包含 "|" 的列名）
     strategy_cols = [col for col in df_jz.columns if ( "|" in col) & ( "&" in col)]
     df_jz['meanjz'] = df_jz[strategy_cols].mean(axis=1)  # 计算策略组合
-    df_jz_raw = df_jz.copy()
 
+    df_jz_raw = df_jz.copy()
 
     if not strategy_cols and 'close' not in df_jz.columns:
         logger.warning(f"没有可绘制的数据: {symbol_code}")
         return
+
+
+    res = metrics_from_jz(df_jz_raw['meanjz'],
+                        time_series=df_jz_raw['datetime'],
+                        strategy_name = "meanjz",
+                        time_start = None,
+                        annual_days = 365
+                        )
+    # 去掉 "total+" / "{date}+" 前缀，让所有行共享同一组列名
+    res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
+    res = {"標記": df_jz_raw['datetime'].min(), **res}
+    res_jz = [res]
+    for st,df00 in df_jz_raw.resample('1MS',on='datetime'):
+        df00 = df00.reset_index(drop=True).copy()
+        df00['meanjz'] = df00['meanjz']/df00['meanjz'].iloc[0]
+        res = metrics_from_jz(
+            df00['meanjz'],
+            time_series=df00['datetime'],
+            strategy_name="meanjz",
+            time_start=st,
+            annual_days=365
+        )
+        res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
+        res = {"標記": st.strftime("%Y-%m-%d"), **res}
+        res_jz.append(res)
+
+    period_df = pd.DataFrame(res_jz)
+    period_df_str = period_df.to_string()
+
+
 
     # 创建图表
     fig, axs = plt.subplots(3,1,height_ratios=[1,0.5,0.5],figsize=config['figsize'])
@@ -985,6 +1015,7 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
     if start_time is not None and end_time is not None:
         start_idx = df_jz0[df_jz0['datetime'] >= pd.to_datetime(start_time,utc=True)].index[0]
         end_idx = df_jz0[df_jz0['datetime'] <= pd.to_datetime(end_time,utc=True)].index[-1]
+
     ax.axvspan(start_idx - 0.5, end_idx + 0.5, color='yellow', alpha=0.2, zorder=0)
     # 图表基础配置
     ax.set_title(f'{symbol_code} 选中策略净值曲线（月度归一化）', fontsize=16)
@@ -992,36 +1023,7 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
     ax.set_xlabel('时间', fontsize=12)
     ax.set_xticks(df_jz0.index[::100], df_jz0['datetime'].dt.strftime('%Y-%m-%d')[::100], rotation=45)
     ax.set_ylabel('归一化净值（每月初基准=1）', fontsize=12)
-
     plt.tight_layout()  # 自动适配布局，防止标签被截断
-
-
-    res = metrics_from_jz(df_jz_raw['meanjz'],
-                        time_series=df_jz_raw['datetime'],
-                        strategy_name = "meanjz",
-                        time_start = None,
-                        annual_days = 365
-                        )
-    # 去掉 "total+" / "{date}+" 前缀，让所有行共享同一组列名
-    res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
-    res = {"標記": df_jz_raw['datetime'].min(), **res}
-    res_jz = [res]
-    for st,df00 in df_jz_raw.resample('1MS',on='datetime'):
-        df00 = df00.reset_index(drop=True).copy()
-        df00['meanjz'] = df00['meanjz']/df00['meanjz'].iloc[0]
-        res = metrics_from_jz(
-            df00['meanjz'],
-            time_series=df00['datetime'],
-            strategy_name="meanjz",
-            time_start=st,
-            annual_days=365
-        )
-        res = {k.split('+', 1)[1] if '+' in k else k: v for k, v in res.items()}
-        res = {"標記": st.strftime("%Y-%m-%d"), **res}
-        res_jz.append(res)
-
-    period_df = pd.DataFrame(res_jz)
-    period_df_str = period_df.to_string()
 
     def signed_bars(ax, x, vals, cmap_pos='#4C9F70', cmap_neg='#D62828',start_time=start_time,end_time=end_time):
         vals = pd.Series(vals, dtype=float)
@@ -1192,7 +1194,6 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
     DATA_FILE = os.path.join(BASE_DIR, f'optimization_{SYMBOL_CODE}', 'raw_evaluation_cache.csv')
     # DATA_FILE = os.path.join(BASE_DIR, f'optimization_{SYMBOL_CODE}', f'{SYMBOL_CODE}_pareto_metrics.csv')
     OUTPUT_DIR = os.path.join(BASE_DIR, f'optimization_{SYMBOL_CODE}')
-    corr_mode = 'equity_curve'  # 使用净值曲线计算相关性
     # ==================== 执行三阶段流程 ====================
     try:
         # 第一阶段：策略筛选
@@ -1220,7 +1221,8 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
         col_name = [i for i in df_metrics_end.columns if ('总收益率%' in i )&( "+" in i )]
         if True:
 
-            def rank_in(df_metrics_end0 ,max_ind = 20,in_col = ['2026-02-01+总收益率%', '2026-03-01+总收益率%', '2026-04-01+总收益率%', '2026-05-01+总收益率%'],
+            def rank_in(df_metrics_end0 ,max_ind = 20,
+                        in_col = ['2026-02-01+总收益率%', '2026-03-01+总收益率%', '2026-04-01+总收益率%', '2026-05-01+总收益率%'],
                         out_col = [ '2026-06-01+总收益率%', '2026-07-01+总收益率%']):
                 ''''2025-11-01+总收益率%', '2025-12-01+总收益率%', '2026-01-01+总收益率%','''
                 df_metrics_end0['in'] = df_metrics_end0[in_col].sum(axis = 1).rank()
@@ -1239,8 +1241,8 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
 
 
             df_metrics_end['out=in1'],sl1  = rank_in(df_metrics_end ,max_ind,
-                                                                 in_col = ['2026-02-01+总收益率%', '2026-03-01+总收益率%', '2026-04-01+总收益率%', '2026-05-01+总收益率%'],
-                                                                 out_col = [ '2026-06-01+总收益率%', '2026-07-01+总收益率%'])
+                                                                 in_col = [ '2026-03-01+总收益率%', '2026-04-01+总收益率%', '2026-05-01+总收益率%'],
+                                                                 out_col = ['2026-02-01+总收益率%','2026-01-01+总收益率%', '2026-06-01+总收益率%', '2026-07-01+总收益率%'])
             # df_metrics_end['out=in2'],sl2 = rank_in(df_metrics_end ,max_ind,
             #                                                              in_col = ['2026-02-01+总收益率%', '2026-03-01+总收益率%', '2026-04-01+总收益率%', '2026-05-01+总收益率%'],
             #                                                              out_col = ['2025-11-01+总收益率%', '2025-12-01+总收益率%', '2026-01-01+总收益率%'])
@@ -1297,12 +1299,12 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
 
 
         save_final_results(
-            selected_strategies, OUTPUT_DIR, SYMBOL_CODE,
-            df_metrics, df_jz_end, df_pos_end, ALL_RESULT_DIR,
-            pct_n=PCT_N, limit_n=LIMIT_N,
-            low_corr_n=LOW_CORR_N, limit_corr_val=LIMIT_CORR_VAL,
-            start_time=start_time, end_time=end_time
-        )
+                            selected_strategies, OUTPUT_DIR, SYMBOL_CODE,
+                            df_metrics, df_jz_end, df_pos_end, ALL_RESULT_DIR,
+                            pct_n=PCT_N, limit_n=LIMIT_N,
+                            low_corr_n=LOW_CORR_N, limit_corr_val=LIMIT_CORR_VAL,
+                            start_time=start_time, end_time=end_time
+                        )
 
         logger.success(f"保存净值曲线图: \n{df_jz_end.tail()} \n")
         # logger.info("\n" + "="*100)
@@ -1333,9 +1335,13 @@ if __name__ == '__main__':
             "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
             "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
             "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
+            "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
+            "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
+            "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
+            "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
         }
         # 回测配置（用户自行配置）
-        START_DATE = datetime(2025,11 , 1)
+        START_DATE = datetime(2026,1 , 1)
         END_DATE = datetime(2026, 7, 20)
         # 回测默认配置
         BACKTEST_CONFIG = {
@@ -1355,7 +1361,7 @@ if __name__ == '__main__':
     LIMIT_N = 80  # 最终数量限制500个
     LOW_CORR_N = 10  # 低相关性策略选50个
     MAX_RANK_N = 20
-    LIMIT_CORR_VAL = 0.1  # 相关系数阈值0.5
+    LIMIT_CORR_VAL = 0.15  # 相关系数阈值0.5
 
     # 指标配置：列名 -> (方向, 权重)
     # 方向: 'positive'=越大越好, 'negative'=越小越好
@@ -1383,37 +1389,31 @@ if __name__ == '__main__':
     (2, 2, 2), (2, 3, 2), (3, 3, 2), (3, 4, 2), (4, 4, 2)
     # 数据路径配置
     BASE_DIRs = [
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\2_s-3_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\2_s-3_e-2_jzmode-d-short',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\2_s-4_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\2_s-4_e-2_jzmode-d-short',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\3_s-3_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\3_s-3_e-2_jzmode-d-short',
 
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-2_e-2_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-2_e-2_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-3_e-2_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-2_s-3_e-2_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-3_e-2_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-3_e-2_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-4_e-2_jzmode-d-20260131_20260531-short",
-        #
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-3_e-3_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-3_e-3_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-3_e-4_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-4_e-4_jzmode-d-20260131_20260531-short",
-        #
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-3_s-4_e-2_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-4_e-2_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-4_e-2_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-3_e-3_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-3_e-3_jzmode-d-20260131_20260531-long",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-2_e-3_jzmode-d-20260131_20260531-short",
-        # r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-2_e-3_jzmode-d-20260131_20260531-long",
-        r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-2_e-2_jzmode-d-20260131_20260531-short",
-        r"D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果\roll-4_s-2_e-2_jzmode-d-20260131_20260531-long",
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\3_s-4_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\3_s-4_e-2_jzmode-d-short',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\4_s-3_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\4_s-3_e-2_jzmode-d-short',
+
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\4_s-4_e-2_jzmode-d-long',
+    rf'D:\nick01\stg_multi_factor_nick\滚动测试-全品种-15min\滚动信号结果310-630\4_s-4_e-2_jzmode-d-short',
+
 
     ]
     symbolist = ['GCmain']
-    symbolist = [ 'CLmain','GCmain', 'SImain', 'HGmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:4]
+    symbolist =  ['GCmain', 'SImain', 'HGmain', 'CLmain',
+                    'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
+                    "NQmain", "ESmain", "HSImain", "HTImain"]
 
     # 净值曲线图上的分割竖线（可选；不画传 None）
-    START_TIME = datetime(2026, 2, 1)
-    END_TIME   = datetime(2026, 6, 1)
+    START_TIME = datetime(2026, 3, 1)
+    END_TIME   = datetime(2026, 6, 29)
 
     for BASE_DIR in BASE_DIRs:
         if 'long' in BASE_DIR:

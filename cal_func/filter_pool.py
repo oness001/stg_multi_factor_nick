@@ -6,8 +6,6 @@ import itertools
 
 from indicators import *
 
-from cal_func.entry_pool import crossover
-
 
 def expand_params(config: dict) -> list:
     """展开单个策略的参数配置，返回所有参数组合的 list of lists。
@@ -290,12 +288,10 @@ if True:
         ma1 = talib.CCI( market_df['high'], market_df['low'],market_df['close'], N1)
         ma2 = talib.CCI( market_df['high'], market_df['low'],market_df['close'], int(N2))
         ma3 = talib.CCI( market_df['high'], market_df['low'],market_df['close'], int(N3*N2))
-
         ma_diff0 = ma1
         ma_diff1 = ma1-ma2
         ma_diff2 = ma2-ma3
         ma_diff3 = ma1-ma3
-
         con1 = (ma_diff0>0).astype(int)
         con2 = (ma_diff1>0).astype(int)
         con3 = (ma_diff2>0).astype(int)
@@ -358,9 +354,9 @@ if True:
     all_params_long_filter['multi_rsi_trend_long2'] = {'N1': [13, 50, 5],'N2': [1.5, 3, 0.5],'N3': [1.5, 2.0, 0.5],'N4': [3, 7, 1],"T5":["SMA","EMA"],"con":('N1',"N2","*")}
     def multi_rsi_trend_long2(market_df,N1,N2,N3,N4,T5):
 
-        ma1 = talib.CCI( market_df['close'], N1)
-        ma2 = talib.CCI( market_df['close'], int(N2))
-        ma3 = talib.CCI( market_df['close'], int(N3*N2))
+        ma1 = talib.RSI( market_df['close'], N1)
+        ma2 = talib.RSI( market_df['close'], int(N2))
+        ma3 = talib.RSI( market_df['close'], int(N3*N2))
 
         ma_diff0 = ma1-50>0
         ma_diff1 = ma1-ma2
@@ -385,8 +381,8 @@ if True:
     all_params_long_filter['maatr_long'] = {'N1': [10, 200, 5],'N2': [10, 200, 5],"con":('N1',"N2","<")}
     def maatr_long(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr/atr2
         low0 = talib.MIN(price, timeperiod=N1)
         ma = talib.SMA(low0-atr*r,N2)
@@ -395,8 +391,8 @@ if True:
     all_params_long_filter['maatr_long_pro'] = {'N1': [10, 200, 5],'N2': [10, 200, 5],"con":('N1',"N2","<")}
     def maatr_long_pro(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr/atr2
         low0 = talib.MIN(price, timeperiod=N1)
         ma = talib.SMA(low0-atr*r,N2)
@@ -406,8 +402,8 @@ if True:
     all_params_long_filter['maatr_long_pro2'] = {'N1': [10, 200, 5],'N2': [10, 200, 5],"con":('N1',"N2","<")}
     def maatr_long_pro2(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr/atr2
         low0 = talib.MIN(price, timeperiod=N1)
         ma = talib.SMA(low0-atr*r,N2)
@@ -906,9 +902,9 @@ if True:
     all_params_long_filter['multi_rsi_trend_short2'] = {'N1': [13, 50, 5], 'N2': [1.5, 3, 0.5], 'N3': [1.5, 2.0, 0.5],
                                                        'N4': [3, 7, 1], "T5": ["SMA", "EMA"], "con": ('N1', "N2", "*")}
     def multi_rsi_trend_short2(market_df, N1, N2, N3, N4, T5):
-        ma1 = talib.CCI(market_df['close'], N1)
-        ma2 = talib.CCI(market_df['close'], int(N2))
-        ma3 = talib.CCI(market_df['close'], int(N3 * N2))
+        ma1 = talib.RSI(market_df['close'], N1)
+        ma2 = talib.RSI(market_df['close'], int(N2))
+        ma3 = talib.RSI(market_df['close'], int(N3 * N2))
 
         ma_diff0 = ma1-50 < 0
         ma_diff1 = ma1 - ma2
@@ -930,8 +926,8 @@ if True:
     all_params_short_filter['maatr_short'] = {'N1': [10, 200, 5], 'N2': [10, 200, 5], "con": ('N1', "N2", "<")}
     def maatr_short(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr / atr2
         high0 = talib.MAX(price, timeperiod=N1)
         ma = talib.SMA(high0 + atr * r, N2)
@@ -940,8 +936,8 @@ if True:
     all_params_short_filter['maatr_short_pro'] = {'N1': [10, 200, 5], 'N2': [10, 200, 5], "con": ('N1', "N2", "<")}
     def maatr_short_pro(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr / atr2
         high0 = talib.MAX(price, timeperiod=N1)
         ma = talib.SMA(high0 + atr * r, N2)
@@ -951,8 +947,8 @@ if True:
     all_params_short_filter['maatr_short_pro2'] = {'N1': [10, 200, 5], 'N2': [10, 200, 5], "con": ('N1', "N2", "<")}
     def maatr_short_pro2(market_df: pd.DataFrame, N1: int, N2: int) -> np.ndarray:
         price = market_df['close'].values
-        atr = talib.ATR(price, timeperiod=N1)
-        atr2 = talib.ATR(price, timeperiod=N2)
+        atr = talib.ATR(price,price,price, timeperiod=N1)
+        atr2 = talib.ATR(price,price,price, timeperiod=N2)
         r = atr / atr2
         high0 = talib.MAX(price, timeperiod=N1)
         ma = talib.SMA(high0 + atr * r, N2)
@@ -1448,7 +1444,7 @@ if True:
         close = market_df['close'].values
         smi, slowd = SMI(high, low, close, fastk_period=N1, slowk_period=N2, slowd_period=N2, MA_Type=T5)
         up,me,dn = talib.BBANDS(smi,N3,N4,N4)
-        return  smi >= dn and smi <= up
+        return  (smi >= dn) & (smi <= up)
     
 if True:
     all_params_vol_filter['rvi_neutral'] = {'N1': [8, 100, 5], 'N2': [0, 51, 5], 'N3': [-50, 1, 5], 'T4': ["EMA", "SMA"]}
@@ -1458,6 +1454,8 @@ if True:
         low = market_df['low'].values
         close = market_df['close'].values
         rvi, _ = Relative_Vigor_Index(open, high, low, close, firstperiod=N1, secondperiod=3, MA_Type=T4)
+
+
         return (rvi <= N2) & (rvi > N3)
 
     all_params_long_filter['rvi_overbought'] = {'N1': [8, 100, 5], 'N2': [-20, 20, 1], 'T3': ["EMA", "SMA"]}
