@@ -88,7 +88,7 @@ if True:
     SAVE_RAW_FORCE_FILTER_CONFIG = {"total+总收益率%":12,
                                     'total+交易胜率%':45 ,
                                     'total+最大回撤%':-10,
-                                    'total+最大回撤持续天数':-50,
+                                    'total+最大回撤持续天数':-55,
                                     'total+盈亏比':2,
                                     'total+交易次数':5,
                                     }
@@ -271,7 +271,7 @@ if __name__ == "__main__":
 
     OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 500}
     start = datetime(2026, 1, 1)
-    end = datetime(2026, 7, 6)
+    end = datetime(2026, 7, 10)
     BACKTEST_CONFIG = {
                         "direction_long": True,
                         "ignore_new_entry": True,

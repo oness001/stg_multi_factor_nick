@@ -88,7 +88,7 @@ if True:
     SAVE_RAW_FORCE_FILTER_CONFIG = {"total+总收益率%":12,
                                     'total+交易胜率%':45 ,
                                     'total+最大回撤%':-10,
-                                    'total+最大回撤持续天数':-50,
+                                    'total+最大回撤持续天数':-55,
                                     'total+盈亏比':2,
                                     'total+交易次数':5,
                                     }
@@ -125,7 +125,7 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
         'total+盈亏比': ('positive', 2),
         'total+sharpe比率': ('positive', 1.5),
         'total+calmar比率': ('positive', 2.5),
-        'total+最大回撤持续天数': ('positive', 45),
+        'total+最大回撤持续天数': ('positive', 50),
 
         'total+最大回撤%': ('negative', 4),
     }
@@ -148,7 +148,7 @@ def stg_filter_main(symbol_id, output_dir, BACKTEST_CONFIG,
 
 def main_all_in_one(Ns ,code_ids,BACKTEST_CONFIG,OPTIMIZATION_CONFIG,trailing_stg,run_l_s = [True,True],run_opt = True,run_opt_filter = True):
     n1 ,n2,n3 = Ns
-    cpu_n = len(code_ids)+1
+    cpu_n = int(len(code_ids))
     # cpu_n = 1
 
     SAVE_DIR_PATH = os.path.join(os.path.dirname(__file__),rf'滚动信号结果-{frequency}')
@@ -271,7 +271,7 @@ if __name__ == "__main__":
     }
 
     OPTIMIZATION_CONFIG = {"population_size": 2000,"n_generations": 500}
-    start = datetime(2026, 1, 1)
+    start = datetime(2025, 7, 1)
     end = datetime(2026, 7, 6)
     BACKTEST_CONFIG = {
                         "direction_long": True,
