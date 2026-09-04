@@ -291,7 +291,7 @@ if __name__ == "__main__":
                      'trailing_stop^120^2.50','trailing_stop^120^3.0', 'trailing_stop^120^3.5','trailing_stop^84^4.0',
                     ]
     # Ns = (3,3,2),
-    for Ns in [(2,3,2),(3,3,2),(4,3,2),][:]:
+    for Ns in [(2,3,2),(3,3,2),(4,3,2),][1:]:
         code_ids = ['GCmain', 'SImain', 'HGmain', 'CLmain',
                     'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
                     "NQmain", "ESmain", "HSImain", "HTImain"]

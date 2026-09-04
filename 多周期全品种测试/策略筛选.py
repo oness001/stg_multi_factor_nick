@@ -16,12 +16,14 @@ from typing import Dict, List, Tuple
 from datetime import datetime
 from loguru import logger
 import matplotlib
+# 必须在pyplot导入前设置后端
+matplotlib.use('Agg')  # 使用非交互式后端，避免多进程冲突
 import matplotlib.pyplot as plt
 # 添加项目根目录到路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from 优化回测 import run_strategy_single, compute_backtest_metrics_with_jz
+# from 优化回测 import run_strategy_single, compute_backtest_metrics_with_jz
+from 优化回测_V3 import run_strategy_single, compute_backtest_metrics_with_jz
 
-# matplotlib.use('Agg')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 中文字体
 matplotlib.rcParams['axes.unicode_minus'] = False    # 负号显示
 
@@ -409,27 +411,53 @@ def stage1_strategy_screening(file_path: str,
             {'name': 'EntrySignals', 'select_count': "n2", 'combination': 'or',
              'items': []},
             {'name': 'ExitSignals', 'select_count': "n3", 'combination': 'or',
-             'items': []}
-        ]
+             'items': []},
+            {'name': 'trail_ExitSignals', 'select_count': "n3", 'combination': 'or',
+             'items': []},
 
+        ]
         f_set = set()
         s_set = set()
         e_set = set()
+        t_set = set()
         for cl0 in cl_names:
-            f, ins, outs = cl0.split("&")
-            f = f.split("|")
-            ins = ins.split("|")
-            outs = outs.split("|")
-            for f0 in f:
-                f_set.add(f0)
-            for ins0 in ins:
-                s_set.add(ins0)
-            for outs0 in outs:
-                e_set.add(outs0)
+            if len(cl0.split("&")) == 3:
 
-        cl_name_factor[0]['items'].extend(f_set)
-        cl_name_factor[1]['items'].extend(s_set)
-        cl_name_factor[2]['items'].extend(e_set)
+                f, ins, outs = cl0.split("&")
+                f = f.split("|")
+                ins = ins.split("|")
+                outs = outs.split("|")
+                for f0 in f:
+                    f_set.add(f0)
+                for ins0 in ins:
+                    s_set.add(ins0)
+                for outs0 in outs:
+                    e_set.add(outs0)
+                cl_name_factor[0]['items'].extend(f_set)
+                cl_name_factor[1]['items'].extend(s_set)
+                cl_name_factor[2]['items'].extend(e_set)
+            if len(cl0.split("&")) == 4:
+
+                f, ins, outs,out_trail = cl0.split("&")
+                f = f.split("|")
+                ins = ins.split("|")
+                outs = outs.split("|")
+                out_trail = out_trail.split("|")
+                for f0 in f:
+                    f_set.add(f0)
+                for ins0 in ins:
+                    s_set.add(ins0)
+                for outs0 in outs:
+                    e_set.add(outs0)
+                for t_outs0 in out_trail:
+                    t_set.add(t_outs0)
+
+                cl_name_factor[0]['items'].extend(f_set)
+                cl_name_factor[1]['items'].extend(s_set)
+                cl_name_factor[2]['items'].extend(e_set)
+                cl_name_factor[3]['items'].extend(t_set)
+
+
 
         # print(cl_name_factor)
         cl_cfg_factor = {SYMBOL_CODE: cl_name_factor}
@@ -503,45 +531,25 @@ def stage2_single_backtest(strategies: List[str],
         logger.info(f"开始批量回测，策略数量: {total}")
 
         # 直接传入策略列表进行回测
-
+        stg_name_list_cfg= {"EntryFilters":{"select_count":1,'combination': 'and', 'items': []},
+                           'EntrySignals':{"select_count":1,'combination': 'or', 'items': []},
+                           'ExitSignals':{"select_count":1,'combination': 'or', 'items': []},
+                           'trail_ExitSignals':{"select_count":1,'combination': 'or', 'items': []},
+                            }
         (all_stg_names, df_pos,df_jz), all_metrics = run_strategy_single(
-                                                                            code_id=code_id,
-                                                                            start=start_date,
-                                                                            end=end_date,
-                                                                            market_data_paths=MK_DATA_PATHS,
-                                                                            decoded_params=strategies,  # 直接传入整个列表
-                                                                            backtest_config=backtest_config,
-                                                                        )
+                                                                        code_id=code_id,
+                                                                        start=start_date,
+                                                                        end=end_date,
+                                                                        market_data_paths=MK_DATA_PATHS,
+                                                                        decoded_params=strategies,
+                                                                        stg_name_list_cfg = stg_name_list_cfg,
+                                                                        backtest_config=backtest_config,
+                                                                    )
 
 
         # 处理回测结果 - 提取每个策略的净值曲线、持仓和指标
         logger.info(f"回测完成，共 {len(all_stg_names)} 个策略")
         logger.info(f"\n{pd.DataFrame(all_metrics).tail()}")
-        # logger.info(f"\n{market_df0.tail()}")
-
-        # market_df0_out = market_df0[['datetime', 'open', 'high', 'low', 'close', 'volume']]
-        # for idx, strategy_name in enumerate(all_stg_names):
-        #     if strategy_name not in market_df0.columns:
-        #         logger.warning(f"策略 {strategy_name} 不在市场数据中，跳过")
-        #         continue
-        #
-        #     # 重新计算净值曲线
-        #     btdf = market_df0[['datetime', 'open', 'high', 'low', 'close', 'volume', strategy_name]].copy()
-        #     equity_curve, metrics = compute_backtest_metrics_with_jz(
-        #         market_df=btdf,
-        #         position_series=market_df0[strategy_name].copy(),
-        #         combo_name=strategy_name,
-        #         transaction_cost=backtest_config.get("transaction_cost", 0.0005),
-        #         rf=backtest_config.get("rf", 0.00),
-        #         jz_mode=backtest_config.get("jz_mode", "d"),
-        #         resample_rule=backtest_config.get("resample_rule", "")
-        #     )
-        #     btdf['equity_curve'] = equity_curve
-        #     btdf['positions'] = btdf[strategy_name].copy()
-        #     btdf[['datetime', 'open', 'high', 'low', 'close', 'volume', 'positions','equity_curve']].copy()
-
-
-            # 提取指标
 
         results={'df_jz':df_jz,'df_pos':df_pos, 'metrics':all_metrics}
 
@@ -1084,6 +1092,8 @@ def plot_equity_curves(df_jz, symbol_code, result_dir, all_result_dir=None,
         logger.error(f"保存图片失败 {fig_path}: {e}")
     finally:
         plt.close(fig)
+        plt.close()
+
 
     # 复制到汇总目录
     if all_result_dir is not None:
@@ -1283,7 +1293,7 @@ def main(SYMBOL_CODE,BASE_DIR, METRICS_CONFIG, Force_CONFIG, PCT_N,
 
 if __name__ == '__main__':
     if True:
-        frequency = "15min"
+        frequency = "60min"
         # ==================== 配置区域 ====================
         MK_DATA_PATHS = {
             "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
@@ -1298,14 +1308,14 @@ if __name__ == '__main__':
             "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
         }
         # 回测配置（用户自行配置）
-        START_DATE = datetime(2026, 2, 1)
-        END_DATE = datetime(2026, 6, 20)
+        START_DATE = datetime(2025, 7, 1)
+        END_DATE = datetime(2026, 7, 20)
 
 
         # 回测默认配置
         BACKTEST_CONFIG = {
             "transaction_cost": 0.0005,  # 单边交易成本（万三）
-            "direction_long": False,  # 做多方向
+            "direction_long": 1,  # 做多方向
             "ignore_new_entry": True,  # 持仓时不更新出场条件
             "resample_rule": "",  # 重采样规则（空字符串表示不重采样）
             "rf": 0.00,
@@ -1350,15 +1360,16 @@ if __name__ == '__main__':
 
         # r'D:\nick01\stg_multi_factor_nick\15min_全品种优化_short\backtest_result_data-f-3_s-3_e-2_jzmode-d',
         # r'D:\nick01\stg_multi_factor_nick\15min_全品种优化_short\backtest_result_data-f-2_s-4_e-2_jzmode-d',
-        r'D:\nick01\stg_multi_factor_nick\15min_全品种优化_short\backtest_result_data-f-4_s-2_e-2_jzmode-d',
+        # r'D:\nick01\stg_multi_factor_nick\15min_全品种优化_short\backtest_result_data-f-4_s-2_e-2_jzmode-d',
+        r'D:\nick01\stg_multi_factor_nick\多周期全品种测试\滚动信号结果-60min-diy-指标+止损-v3\roll-2_s-3_e-2_jzmode-d-2026-02-01_2026-06-30-long',
 
     ]
-    symbolist = ['GCmain']
     symbolist = [ 'CLmain','GCmain', 'SImain', 'HGmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain'][:]
+    symbolist = ['CLmain']
 
     # 净值曲线图上的分割竖线（可选；不画传 None）
-    START_TIME = datetime(2026, 3, 1)
-    END_TIME   = datetime(2026, 5, 1)
+    START_TIME = datetime(2026, 1, 1)
+    END_TIME   = datetime(2026, 7, 1)
 
     for BASE_DIR in BASE_DIRs:
         for SYMBOL_CODE in symbolist:

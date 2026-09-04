@@ -29,9 +29,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 从优化回测.py导入核心库
-from 优化回测 import (
-    run_single_with_bt,
-    logger, load_market_data, run_single_with_bt_batch
+from 优化回测 import (run_single_with_bt,logger, load_market_data, run_single_with_bt_batch
 )
 from cal_func.indicators import *
 
@@ -190,17 +188,17 @@ def main_filter_bt( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
         print(f"All {clfunc_name} done!")
 
 
-from cal_func.newv2.entry_pool import all_params_long_signal, all_params_short_signal, expand_params
+from cal_func.entry_pool import all_params_entry_price_long, all_params_entry_price_short, expand_params
 def main_signal_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
 
 
     if direction == 'long':
         BACKTEST_CONFIG["direction_long"] = True
-        all_params = all_params_long_signal
+        all_params = all_params_entry_price_long
         pant_csv = f"信号结果-long"
 
     else:
-        all_params = all_params_short_signal
+        all_params = all_params_entry_price_short
         BACKTEST_CONFIG["direction_long"] = False
         pant_csv = f"信号结果-short"
 
@@ -218,7 +216,7 @@ def main_signal_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
 
     for clfunc_name in cl_list[:]:
         params_list = expand_params(all_params[clfunc_name])[:]
-        decoded_params = [rf"no_filter^1&{clfunc_name}^{'^'.join([str(x) for x in i])}&trailing_stop^34^3.0" if len(i) > 1 else rf"no_filter^1&{clfunc_name}^{i[0]}&trailing_stop^34^3.0" for i in params_list]
+        decoded_params = [rf"no_filter^1&{clfunc_name}^{'^'.join([str(x) for x in i])}&trailing_stop^84^3.0" if len(i) > 1 else rf"no_filter^1&{clfunc_name}^{i[0]}&trailing_stop^84^3.0" for i in params_list]
 
         p00 = Pool(processes=len(code_ids))
 
@@ -261,7 +259,8 @@ def main_signal_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
             df.to_csv(save_file_path, index=False, mode='w')
         except Exception as e:
             logger.error(f"处理文件失败 {save_file_path}: {e}", exc_info=True)
-from cal_func.newv2.filter_pool import all_params_long_filter, all_params_short_filter, expand_params
+
+from cal_func.filter_pool import all_params_filter_price_long, all_params_filter_price_short, expand_params
 def main_filter_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
 
     def tianjia0(res, save_file_path, symbol_id, clfunc_name):
@@ -274,23 +273,22 @@ def main_filter_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
             logger.info(f"文件写入成功: {save_file_path}")
         except Exception as e:
             logger.error(f"tianjia0 失败: {e}", exc_info=True)
+
     if direction == 'long':
         BACKTEST_CONFIG["direction_long"] = True
-        all_params = all_params_long_filter
+        all_params = all_params_filter_price_long
         pant_csv = f"过滤结果-long"
 
     else:
-        all_params = all_params_short_filter
+        all_params = all_params_filter_price_short
         BACKTEST_CONFIG["direction_long"] = False
         pant_csv = f"过滤结果-short"
-
-
 
     cl_list = list(all_params.keys())
 
     for clfunc_name in cl_list[:]:
         params_list = expand_params(all_params[clfunc_name])[:]
-        decoded_params = [rf"{clfunc_name}^{'^'.join([str(x) for x in i])}&is_true_signal^1&trailing_stop^34^4.50" if len(i) > 1 else rf"{clfunc_name}^{i[0]}&is_true_signal^1&trailing_stop^34^3.0" for i in params_list]
+        decoded_params = [rf"{clfunc_name}^{'^'.join([str(x) for x in i])}&is_true_signal^1&trailing_stop^84^4.50" if len(i) > 1 else rf"{clfunc_name}^{i[0]}&is_true_signal^1&trailing_stop^84^3.0" for i in params_list]
 
         p00 = Pool(processes=len(code_ids))
 
@@ -304,7 +302,7 @@ def main_filter_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
 
                 p00.apply_async(run_single_with_bt_batch, args=(market_df_full, decoded_params, BACKTEST_CONFIG,),
                                 callback=lambda v, sp=save_file_path, sid=symbol_id, cn=clfunc_name: tianjia0(v, sp, sid, cn),
-                                error_callback=lambda e: logger.error(f"Error occurred: {e}",exc_info=True), )  # 显式清理内存
+                                error_callback=lambda e: logger.error(f"Error occurred: {e}",exc_info=True), )
 
                 logger.info(f"{clfunc_name} -{symbol_id}- Done!")
             except Exception as e:
@@ -337,7 +335,7 @@ def main_filter_bt2( code_ids, BACKTEST_CONFIG,direction,SAVE_DIR_PATH):
             logger.error(f"处理文件失败 {save_file_path}: {e}", exc_info=True)
 
 if __name__ == "__main__":
-    # from 策略筛选 import main
+    from 策略筛选V1 import main
     # 市场数据路径配置
     frequency = "15min"
     MK_DATA_PATHS = {
@@ -354,10 +352,11 @@ if __name__ == "__main__":
         "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
         "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
         "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
+
     }
 
     start = datetime(2026, 3, 1)
-    end = datetime(2026, 6, 30)
+    end = datetime(2026, 7, 30)
     BACKTEST_CONFIG = {
         "direction_long": True,
         "ignore_new_entry": True,
@@ -373,13 +372,39 @@ if __name__ == "__main__":
         'batch_size':5000,
     }
 
-    code_ids = [ 'GCmain', 'SImain', 'HGmain', 'CLmain', 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
-                 "NQmain", "ESmain", "HSImain", "HTImain",  ][:]
-    SAVE_DIR_PATH = rf'{os.getcwd()}\滚动信号结果-{frequency}-310-630'
+    code_ids = [ 'GCmain', 'SImain', 'HGmain', 'CLmain',
+                 'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
+                 "NQmain", "ESmain", "HSImain", "HTImain",
+                 # "BTCUSDT","ETHUSDT","SOLUSDT","DOGEUSDT",
+                 ][:]
+    SAVE_DIR_PATH = rf'{os.getcwd()}\滚动信号结果-{frequency}-301-730'
     os.makedirs(SAVE_DIR_PATH, exist_ok=True)
 
-    main_signal_bt2( code_ids, BACKTEST_CONFIG,direction = 'long',SAVE_DIR_PATH=SAVE_DIR_PATH)
-    main_filter_bt2( code_ids, BACKTEST_CONFIG,direction = 'long',SAVE_DIR_PATH=SAVE_DIR_PATH)
+    if 0:
+        main_signal_bt2( code_ids, BACKTEST_CONFIG,direction = 'long',SAVE_DIR_PATH=SAVE_DIR_PATH)
+        main_filter_bt2( code_ids, BACKTEST_CONFIG,direction = 'long',SAVE_DIR_PATH=SAVE_DIR_PATH)
+        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-301-730-15min"
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        for symbol_id in code_ids:
+            INPUT_PATH = rf"{SAVE_DIR_PATH}\过滤结果-long-{symbol_id}-long.csv"
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-" + os.path.basename(INPUT_PATH))
+            main((0, 'filter_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)
 
-    main_signal_bt2( code_ids, BACKTEST_CONFIG,direction = 'short',SAVE_DIR_PATH=SAVE_DIR_PATH)
-    main_filter_bt2( code_ids, BACKTEST_CONFIG,direction = 'short',SAVE_DIR_PATH=SAVE_DIR_PATH)
+            INPUT_PATH = rf"{SAVE_DIR_PATH}\信号结果-long-{symbol_id}-long.csv"
+            os.makedirs(OUTPUT_DIR, exist_ok=True)
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-" + os.path.basename(INPUT_PATH))
+            main((1, 'signal_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)
+
+    if 1:
+        # main_signal_bt2( code_ids, BACKTEST_CONFIG,direction = 'short',SAVE_DIR_PATH=SAVE_DIR_PATH)
+        # main_filter_bt2( code_ids, BACKTEST_CONFIG,direction = 'short',SAVE_DIR_PATH=SAVE_DIR_PATH)
+        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-301-730-15min"
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        for symbol_id in code_ids:
+            INPUT_PATH = rf"{SAVE_DIR_PATH}\过滤结果-short-{symbol_id}-short.csv"
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-" + os.path.basename(INPUT_PATH))
+            main((0, 'filter_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)
+
+            INPUT_PATH = rf"{SAVE_DIR_PATH}\信号结果-short-{symbol_id}-short.csv"
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-" + os.path.basename(INPUT_PATH))
+            main((1, 'signal_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)

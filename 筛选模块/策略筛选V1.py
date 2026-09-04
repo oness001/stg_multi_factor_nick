@@ -220,7 +220,8 @@ def filter_group(g, symbol_name="", cl_func_name="", verbose=0):
     return result
 
 
-def main(save_falg_ix = (0,'filter_name')):
+def main(save_falg_ix = (0,'filter_name'),INPUT_PATH='',OUTPUT_FULL=''):
+    OUTPUT_SHORT = OUTPUT_FULL.replace('.csv', '.json')
     if VERBOSE >= 1:
         logger.info(f"===== 启动策略筛选 (VERBOSE={VERBOSE}) =====")
         logger.info(f"输入: {INPUT_PATH}")
@@ -320,55 +321,36 @@ def main(save_falg_ix = (0,'filter_name')):
         print(f"完整快照: {OUTPUT_FULL}")
 
 
+DROP_RATIO = 0.20  # 剔除组内最高/最低20%
+MIN_PROFIT_MONTHS = 5  # Step2: 9个月度中盈利月数下限
+TOP_N = 3  # 每个cl_func最终选出条数上限
+PARAM_GAP_RATIO = 0.20  # Step5: 第一个参数最小间距 = p1_range * 0.20
+VERBOSE = 1  # 0=简洁print; 1=loguru详细日志
+WEIGHTS = {
+    "sharpe": 0.25,
+    "calmar": 0.25,
+    "annual_return": 0.20,
+    "profit_loss_ratio": 0.15,
+    "drawdown_inverse": 0.10,
+    "monthly_std_inverse": 0.05,
+}
 if __name__ == "__main__":
 
 
+    code_ids = ['GCmain', 'SImain', 'HGmain', 'CLmain',
+                'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
+                "NQmain", "ESmain", "HSImain", "HTImain",
+                # "BTCUSDT","ETHUSDT","SOLUSDT","DOGEUSDT",
+                ][:]
     if 1:
-        symbol_id = rf'GCmain'
-        INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\过滤结果-long-{symbol_id}-.csv"
-        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-15min"
+        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-301-730-15min"
         os.makedirs(OUTPUT_DIR, exist_ok=True)
+        for symbol_id in code_ids:
+            INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min-301-730\过滤结果-long-{symbol_id}-long.csv"
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-"+os.path.basename(INPUT_PATH))
+            main((0,'filter_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)
 
-        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, f"入选策略清单-过滤-{symbol_id}.json")
-        OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选策略_完整指标快照-过滤-{symbol_id}.csv")
-
-        DROP_RATIO = 0.20  # 剔除组内最高/最低20%
-        MIN_PROFIT_MONTHS = 5  # Step2: 9个月度中盈利月数下限
-        TOP_N = 3  # 每个cl_func最终选出条数上限
-        PARAM_GAP_RATIO = 0.20  # Step5: 第一个参数最小间距 = p1_range * 0.20
-
-        VERBOSE = 1  # 0=简洁print; 1=loguru详细日志
-
-        WEIGHTS = {
-            "sharpe": 0.25,
-            "calmar": 0.25,
-            "annual_return": 0.20,
-            "profit_loss_ratio": 0.15,
-            "drawdown_inverse": 0.10,
-            "monthly_std_inverse": 0.05,
-        }
-
-        main((0,'filter_name'))
-
-    if 1:
-        INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min\信号结果-long-{symbol_id}.csv"
-        OUTPUT_DIR = rf"{os.getcwd()}\滚动信号筛选-15min"
-        os.makedirs(OUTPUT_DIR, exist_ok=True)
-        OUTPUT_SHORT = os.path.join(OUTPUT_DIR, f"入选策略清单-信号-{symbol_id}.json")
-        OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选策略_完整指标快照-信号-{symbol_id}.csv")
-
-        DROP_RATIO = 0.20  # 剔除组内最高/最低20%
-        MIN_PROFIT_MONTHS = 5  # Step2: 9个月度中盈利月数下限
-        TOP_N = 3  # 每个cl_func最终选出条数上限
-        PARAM_GAP_RATIO = 0.20  # Step5: 第一个参数最小间距 = p1_range * 0.20
-        VERBOSE = 1  # 0=简洁print; 1=loguru详细日志
-        WEIGHTS = {
-            "sharpe": 0.25,
-            "calmar": 0.25,
-            "annual_return": 0.20,
-            "profit_loss_ratio": 0.15,
-            "drawdown_inverse": 0.10,
-            "monthly_std_inverse": 0.05,
-        }
-
-        main((1,'signal_name'))
+            INPUT_PATH = rf"D:\nick01\stg_multi_factor_nick\筛选模块\滚动信号结果-15min-301-730\信号结果-long-{symbol_id}-long.csv"
+            os.makedirs(OUTPUT_DIR, exist_ok=True)
+            OUTPUT_FULL = os.path.join(OUTPUT_DIR, f"入选-"+os.path.basename(INPUT_PATH))
+            main((1,'signal_name'),INPUT_PATH=INPUT_PATH,OUTPUT_FULL=OUTPUT_FULL)

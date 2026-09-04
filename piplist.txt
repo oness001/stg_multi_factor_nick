@@ -42,7 +42,6 @@ matplotlib==3.10.3
 moocore==0.3.1
 multidict==6.4.3
 nest-asyncio==1.6.0
-numpy==1.24.4
 openpyxl==3.1.5
 optuna==4.7.0
 orjson==3.11.1
@@ -78,7 +77,6 @@ simplejson==3.20.1
 six==1.17.0
 socks==0
 SQLAlchemy==2.0.47
-TA-Lib @ file:///D:/nick01/TA_Lib-0.4.25-cp310-cp310-win_amd64.whl#sha256=a3b130c8f7b2f713d143adee5c29e80300acbf655d50d77f636115d2c53c9f8e
 threadpoolctl==3.6.0
 tomli==2.4.0
 tqdm==4.67.2
