@@ -10,15 +10,13 @@ import itertools
 from datetime import datetime
 from importlib import import_module
 
-# 🔥 强制设置matplotlib后端，避免多进程冲突
-os.environ['MPLBACKEND'] = 'Agg'
+import matplotlib
+import matplotlib.pyplot as plt
+matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
+matplotlib.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
+matplotlib.use('Agg')
 
 from loguru import logger
-
-try:
-    from .indicators import *
-except ImportError:
-    from indicators import *
 
 # 配置日志
 logger.remove()
@@ -172,6 +170,41 @@ def load_config_from_json(file_path):
     except Exception as e:
         logger.error(f"加载配置失败: {e}")
         return None
+def get_plot(
+    datetime_arr: np.ndarray,
+    price_arr: np.ndarray,
+    indicator_arr: np.ndarray,
+    interval: int = 100
+):
+
+    count = len(price_arr)
+    x = np.arange(count)
+    fig = plt.figure(figsize=(12, 8))
+    ax1 = fig.add_subplot(211)
+    ax2 = fig.add_subplot(212, sharex=ax1)
+    ax1.plot(x, price_arr, 'b-', alpha=0.6, linewidth=1, label='Price')
+    ax1.scatter(x, price_arr, color='blue', s=10, alpha=0.3, zorder=1)
+    ax2.plot(x, indicator_arr, 'r-', alpha=0.6, linewidth=1, label='Indicator')
+    ax1.set_title("Indicator", fontsize=14, fontweight='bold')
+    ax1.set_ylabel('Price')
+    ax1.set_xticks(x[::interval])
+    ax1.set_xticklabels(datetime_arr.astype('datetime64[m]')[::interval], rotation=60)
+    ax1.legend(loc='best')
+    ax1.grid(True, alpha=0.3)
+    ax2.set_ylabel('Indicator')
+    ax2.set_xticks(x[::interval])
+    ax2.set_xticklabels(datetime_arr.astype('datetime64[m]')[::interval], rotation=60)
+    ax2.legend(loc='best')
+    ax2.grid(True, alpha=0.3)
+
+    # 保存图表而不是显示（适用于多进程环境）
+    output_dir = os.path.join(os.path.dirname(__file__), 'plots')
+    os.makedirs(output_dir, exist_ok=True)
+    plot_path = os.path.join(output_dir, f'indicator_plot_{datetime.now().strftime("%Y%m%d_%H%M%S")}.png')
+    plt.savefig(plot_path, dpi=100, bbox_inches='tight')
+    plt.close()
+    logger.info(f"图表已保存: {plot_path}")
+
 
 # 指标池
 if True:
@@ -196,42 +229,6 @@ if True:
             result[(dist > limit) & mask] = np.nan
 
         return result
-
-    def get_plot(
-        datetime_arr: np.ndarray,
-        price_arr: np.ndarray,
-        indicator_arr: np.ndarray,
-        interval: int = 100
-    ):
-
-        count = len(price_arr)
-        x = np.arange(count)
-        fig = plt.figure(figsize=(12, 8))
-        ax1 = fig.add_subplot(211)
-        ax2 = fig.add_subplot(212, sharex=ax1)
-        ax1.plot(x, price_arr, 'b-', alpha=0.6, linewidth=1, label='Price')
-        ax1.scatter(x, price_arr, color='blue', s=10, alpha=0.3, zorder=1)
-        ax2.plot(x, indicator_arr, 'r-', alpha=0.6, linewidth=1, label='Indicator')
-        ax1.set_title("Indicator", fontsize=14, fontweight='bold')
-        ax1.set_ylabel('Price')
-        ax1.set_xticks(x[::interval])
-        ax1.set_xticklabels(datetime_arr.astype('datetime64[m]')[::interval], rotation=60)
-        ax1.legend(loc='best')
-        ax1.grid(True, alpha=0.3)
-        ax2.set_ylabel('Indicator')
-        ax2.set_xticks(x[::interval])
-        ax2.set_xticklabels(datetime_arr.astype('datetime64[m]')[::interval], rotation=60)
-        ax2.legend(loc='best')
-        ax2.grid(True, alpha=0.3)
-
-        # 保存图表而不是显示（适用于多进程环境）
-        output_dir = os.path.join(os.path.dirname(__file__), 'plots')
-        os.makedirs(output_dir, exist_ok=True)
-        plot_path = os.path.join(output_dir, f'indicator_plot_{datetime.now().strftime("%Y%m%d_%H%M%S")}.png')
-        plt.savefig(plot_path, dpi=100, bbox_inches='tight')
-        plt.close()
-        logger.info(f"图表已保存: {plot_path}")
-
 
     # 价
     if True:
@@ -837,7 +834,6 @@ if True:
             direction = pd.Series(direction).ffill().fillna(0).values  # 向前填充，最后转为 numpy 数组
             return direction
 
-
     # 量
     if True:
         def OBV(
@@ -1325,7 +1321,10 @@ if True:
     all_params_entry_volume_vol = {}
 
 
+
     def no_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([False] * len(market_df))
+    def is_false_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([False] * len(market_df))
 
     def is_true_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
@@ -1336,11 +1335,162 @@ if True:
 
 # new
 if True:
+
+    multi_entry_dict_long = {}
+    multi_entry_dict_short = {}
+
+    def multi_diy_func_yz_base0(df, N1=1, N2=5,T3='cci',aim_corr_col='close'):
+        mlist = [int(k) for k in [20,34,54,70,90,110]]
+        cal_func = T3
+        df = df.copy()
+
+        if 'close' not in df.columns:
+            raise ValueError("DataFrame must contain 'close' column")
+        if 'low' not in df.columns:
+            df['low'] = df['close'].rolling(3).min()
+        if 'high' not in df.columns:
+            df['high'] = df['close'].rolling(3).max()
+
+        all_list = pd.DataFrame(index=df.index)
+        corr_col = []
+        yz_col = []
+
+        for m0 in mlist:
+            corr_col.append(f'{m0}_corr')
+            yz_col.append(f'{m0}')
+            if cal_func == 'cci':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+            elif cal_func == 'rsi':
+                yz00 = talib.RSI(df['close'], m0)-50
+            elif cal_func == 'ma':
+                yz0 = talib.MA(df['close'], m0)
+                yz00 = talib.MOM(yz0, int(m0))
+            elif cal_func == 'ema':
+                yz0 = talib.EMA(df['close'], m0)
+                yz00 = talib.MOM(yz0, int(m0))
+            elif cal_func == 'mom':
+                yz00 = talib.MOM(df['close'], m0)
+            elif cal_func == 'cmo':
+                yz00 = talib.CMO(df['close'], m0)
+            elif cal_func == 'aroon':
+                yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+            elif cal_func == 'macd':
+                yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+            elif cal_func == 'macds':
+                _, yz00, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+            elif cal_func == 'macdh':
+                 _, _,yz00 = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+
+            elif cal_func == 'STOCHRSI':
+                ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHRSI_s':
+                _, ma1 = talib.STOCHRSI(df['close'], m0, 3, 5)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHCCI':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+                ma1, _ = talib.STOCHRSI(yz00, m0, 5, 7)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHCCI_s':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+                _,ma1, = talib.STOCHRSI(yz00, m0, 5, 7)
+                yz00 = ma1 - 50
+            else:
+                yz00 = cal_func(df, m0)
+
+            all_list[f'{m0}'] = yz00
+            all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col].diff(m0),m0)
+
+        def select_value(x):
+            if x.hasnans:
+                return np.nan
+
+            vals = x.values.astype(float)
+            sorted_pos = np.argsort(vals)  # 升序
+            pos = sorted_pos[N1]
+
+            return all_list.loc[x.name, yz_col[pos]]
+
+        all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+
+        return all_list['yz']
+
+    multi_entry_dict_long['multi_diy_func_yz_long'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]} #
+    def multi_diy_func_yz_long(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        return crossover(df['yz'],0)
+
+    multi_entry_dict_long['multi_diy_func_yz_long_q'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_long_q(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yz_q'] = df['yz'].rolling(window=150).quantile(0.4)
+        return crossover(df['yz'] ,df['yz_q'])
+
+    multi_entry_dict_long['multi_diy_func_yz_long_pro'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_long_pro(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 10)
+        return crossover(df['yzma'] ,0)
+
+    multi_entry_dict_long['multi_diy_func_yz_long_pro2'] ={'N1': [0, 6, 1],'N2': [20,61,20],'N3': [80,201,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_long_pro2(df, N1=1, N2=5,N3=150,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], int(N3))
+        return crossover(df['yz'] ,df['yzma'])
+
+
+    multi_entry_dict_long['multi_diy_func_yz_long_pro3'] ={'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_long_pro3(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 200)
+        df['yzstd'] = talib.STDDEV(df['yz'], 200)
+        df['yz'] = (df['yz']-df['yzma'])/df['yzstd']
+        return crossover(df['yz'] , 0)
+
+
+    multi_entry_dict_short['multi_diy_func_yz_short'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]} #
+    def multi_diy_func_yz_short(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+
+        return crossunder(df['yz'] , 0)
+
+    multi_entry_dict_short['multi_diy_func_yz_short_q'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_short_q(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yz_q'] = df['yz'].rolling(window=150).quantile(0.6)
+        return crossunder(df['yz'] ,df['yz_q'])
+
+    multi_entry_dict_short['multi_diy_func_yz_short_pro'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_short_pro(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 10)
+        return crossunder(df['yzma'] ,0)
+
+    multi_entry_dict_short['multi_diy_func_yz_short_pro2'] ={'N1': [0, 6, 1],'N2': [20,61,20],'N3': [80,201,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_short_pro2(df, N1=1, N2=5,N3=150,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], int(N3))
+        return crossunder(df['yz'] , df['yzma'] )
+
+    multi_entry_dict_short['multi_diy_func_yz_short_pro3'] ={'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_yz_short_pro3(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 200)
+        df['yzstd'] = talib.STDDEV(df['yz'], 200)
+        df['yz'] = (df['yz']-df['yzma'])/df['yzstd']
+        return crossunder(df['yz'] , 0)
+
+
+
+
+
     # 多头趋势入场
     all_params_long_signal = {}
     if True:
         # 突破
         if True:
+
+
             all_params_long_signal['high_tp'] = {'N1': [10, 150, 5]}
 
 
@@ -5029,12 +5179,20 @@ if __name__ == "__main__":
         # "long": all_params_entry_price_vol,
         # "short": all_params_entry_price_vol,
         # 全量版（原默认）：
-        "long": {**all_params_entry_price_long, **all_params_entry_price_vol,
-                 **all_params_entry_volume_long, **all_params_entry_volume_vol,
-                 **all_params_long_signal},
-        "short": {**all_params_entry_price_short, **all_params_entry_price_vol,
-                  **all_params_entry_volume_short, **all_params_entry_volume_vol,
-                  **all_params_short_signal},
+        "long": {**all_params_entry_price_long,
+                 **all_params_entry_volume_long,
+                 **all_params_long_signal,
+                 **multi_entry_dict_long
+                 # **all_params_entry_price_vol,
+                 # **all_params_entry_volume_vol,
+                 },
+        "short": {**all_params_entry_price_short,
+                  **all_params_entry_volume_short,
+                  **all_params_short_signal,
+                  **multi_entry_dict_short
+                  # **all_params_entry_price_vol,
+                  # **all_params_entry_volume_vol,
+                  },
     }
 
     # 筛选配置字典
@@ -5042,26 +5200,25 @@ if __name__ == "__main__":
         # 基础配置
         "save_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块",
         "use_multiprocessing": True,
-        "mp_num_workers": 10,
+        "mp_num_workers": 8,
 
         # 数据配置
         "code_ids": ["GCmain", "SImain", "CLmain", "HGmain",
                     "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
-                    "HSImain", "HTImain", "ESmain", "NQmain"][:],
-        "frequencys": ["15min", "30min", "60min"],
+                    "ESmain", "NQmain","HSImain", "HTImain", ][:-2],
+        "frequencys": ["15min", "5min","30min", "60min"][:1],
 
         # 信号配置
         "signal_type": "entries",
         "entry_filters": ["no_filter"],
         "entry_signals": [],
-        "exit_signals": ["trailing_stop^34^3"],
+        "exit_signals": ["trailing_stop^60^4"],
 
-        # TEST_SIGNALS 信号池：{方向: 参数源dict}（直接引用上方 test_signals，可自由增删/合并）
         "test_signals": test_signals,
 
         # 时间配置
-        "test_start": datetime(2025, 7, 1),
-        "test_end": datetime(2026, 8, 12),
+        "test_start": datetime(2026, 5, 1),
+        "test_end": datetime(2026, 8, 31),
         "buffer_days": 20,
         "window_mode": "rolling",  # "rolling" | "full"
 
@@ -5083,9 +5240,9 @@ if __name__ == "__main__":
 
         # 聚类配置
         "cluster_config": {
-            "n_clusters": 3,  # 分组数
-            "max_clusters": 3,  # 根据打分筛选组数
-            "n_per_cluster": 1,  # 每组保留策略数量
+            "n_clusters": 5,  # 分组数
+            "max_clusters": 4,  # 根据打分筛选组数
+            "n_per_cluster": 2,  # 每组保留策略数量
             "col_clusters": ["交易次数","均持天数", "交易胜率%", "ln盈亏比", "resample+累计收益率%"],  # 分组依据
         },
 
@@ -5095,24 +5252,30 @@ if __name__ == "__main__":
 
         # 频率特定配置
         "frequency_configs": {
-            "15min": {
+            "5min": {
+                "roll_months": 3,
+                "step_months": 1,
+                "time_list": [("2026-06-01", "2026-08-31")],
+                "resample_rule": "1MS",
+                "freq": 3
+            },"15min": {
                 "roll_months": 4,
                 "step_months": 1,
-                "time_list": [("2026-04-01", "2026-07-31")],
+                "time_list": [("2026-05-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 4
             },
             "30min": {
                 "roll_months": 5,
                 "step_months": 1,
-                "time_list": [("2026-03-01", "2026-07-31")],
+                "time_list": [("2026-03-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 2
             },
             "60min": {
                 "roll_months": 6,
                 "step_months": 1,
-                "time_list": [("2026-02-01", "2026-07-31")],
+                "time_list": [("2026-02-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 1
             }

@@ -2262,7 +2262,7 @@ def run_main(config: dict):
                 maintest(config, code_id, direction)
 
 if __name__ == "__main__":
-    if False:
+    if 0:
         frequency = "30min"
 
         # config = {
@@ -2456,11 +2456,11 @@ if __name__ == "__main__":
                             "GCmain", "SImain", "CLmain", "HGmain",
                          "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
                          "ESmain", "NQmain",
-                        ][:],
+                        ][:1],
             "directions": ["long", "short"][:],
 
-            "look_in_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-30min-指标+止损-all-V330-20250701增强-优化diy_02",
-            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+            "look_in_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-30min-指标+止损-all-V330-20250701增强-8bp_atr",
+            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-增强-8bp_atr",
 
             # ==================== 回测配置 ====================
             "backtest_config": {
@@ -2472,8 +2472,6 @@ if __name__ == "__main__":
                 "start_date": datetime(2025, 7, 1),
                 "end_date": datetime(2026, 8, 25),
             },
-
-
 
             # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
             "second_opt_config": {
@@ -2495,7 +2493,7 @@ if __name__ == "__main__":
             "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
         }
         run_main(config)
-    if 0:
+    if 1:
         frequency = "15min"
         backtest_config = {
             "transaction_cost": 0.0005,  # 单边交易成本
@@ -2504,19 +2502,19 @@ if __name__ == "__main__":
             "resample_rule": "1MS",  # 重采样规则
             "direction_long": False,  # 运行时自动检测/按 direction 覆盖
             "start_date": datetime(2025, 12, 1),
-            "end_date": datetime(2026, 8, 25),
+            "end_date": datetime(2026, 8, 31),
         }
         config = {
 
             # ==================== 回测配置 ====================
             "backtest_config": backtest_config,
             # ==================== 基础配置 ====================
-            "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "use_mode": "recheck",
             "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
             "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
 
-            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
-            "frequency":frequency,          # K线周期
+            "use_mode": "optimize",
+            "frequency":frequency,
 
             "choose_n": 20,
             "num_processes": 20,
@@ -2543,11 +2541,11 @@ if __name__ == "__main__":
                             "GCmain", "SImain", "CLmain", "HGmain",
                          "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
                          "ESmain", "NQmain",
-                        ][:],
+                        ][:1],
             "directions": ["long", "short"][:],
 
-            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
-            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260901-atr_stop-8bp",
+            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-增强-8bp_atr",
 
 
 
@@ -2709,7 +2707,7 @@ if __name__ == "__main__":
             "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
         }
         run_main(config)
-    if True:
+    if 0:
         frequency = "60min"
         backtest_config = {
             "transaction_cost": 0.0005,  # 单边交易成本

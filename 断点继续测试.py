@@ -17,7 +17,6 @@ import pandas as pd
 import numpy as np
 
 # 强制设置matplotlib后端环境变量
-os.environ['MPLBACKEND'] = 'Agg'
 
 import matplotlib
 matplotlib.use('Agg')

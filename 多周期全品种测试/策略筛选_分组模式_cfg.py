@@ -635,7 +635,7 @@ if __name__ == '__main__':
                      'HGmain', 'CLmain',
                      'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
                      "HSImain", "HTImain",
-                     "NQmain", "ESmain"][2:4],
+                     "NQmain", "ESmain"][:1],
 
         # 数据路径配置（目录名含 long/short 用于推断方向）
         "base_dirs": [

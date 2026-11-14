@@ -12,20 +12,17 @@ import os
 import warnings
 from datetime import datetime
 
-# 🔥 最重要：在所有导入前强制设置matplotlib后端环境变量
-os.environ['MPLBACKEND'] = 'Agg'  # 强制使用非交互式后端
 
 import numpy as np
 import pandas as pd
 import matplotlib
-# 双重保险：显式设置Agg后端
-matplotlib.use('Agg')  # 使用非交互式后端，适用于多进程环境
-import matplotlib.pyplot as plt
-from orjson import orjson
-import glob
-
+matplotlib.use('tkAgg') #注意：matplotlib.use(...) 必须在引入 plt 之前执行，否则可能无法生效。
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
 matplotlib.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
+
+import matplotlib.pyplot as plt
+
+
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 warnings.filterwarnings("ignore", category=FutureWarning)

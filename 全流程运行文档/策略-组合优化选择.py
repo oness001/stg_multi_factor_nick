@@ -36,7 +36,8 @@ import matplotlib.pyplot as plt
 # ==================== 导入 优化回测_V3.py ====================
 # 添加项目根目录到路径（与 策略筛选_分组模式_cfg.py 一致，替代原脚本的 importlib 动态导入）
 # sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from 优化回测_V3 import run_strategy_single
+# from 优化回测_V3 import run_strategy_single
+from 优化回测_V330_new import run_strategy_single,basic_metricsv3
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -57,242 +58,244 @@ logger.remove()
 logger.add(sys.stderr, level="INFO")
 
 
-# ==================== 自定义采样器 ====================
+if True:
+    # ==================== 自定义采样器 ====================
 
-class FixedSizeBinarySampling(Sampling):
-    """
-    固定大小的二进制采样器
-    确保每个个体恰好有n_select个元素为1
-    """
-    def __init__(self, n_select=10):
-        super().__init__()
-        self.n_select = n_select
+    class FixedSizeBinarySampling(Sampling):
+        """
+        固定大小的二进制采样器
+        确保每个个体恰好有n_select个元素为1
+        """
 
-    def _do(self, problem, n_samples, **kwargs):
-        # 获取变量维度
-        n_var = problem.n_var
+        def __init__(self, n_select=10):
+            super().__init__()
+            self.n_select = n_select
 
-        # 确保n_select不超过n_var
-        n_select = min(self.n_select, n_var)
+        def _do(self, problem, n_samples, **kwargs):
+            # 获取变量维度
+            n_var = problem.n_var
 
-        # 初始化种群矩阵（整数类型）
-        X = np.zeros((n_samples, n_var), dtype=int)
+            # 确保n_select不超过n_var
+            n_select = min(self.n_select, n_var)
 
-        for i in range(n_samples):
-            # 随机选择n_select个位置设置为1
-            selected_indices = np.random.choice(n_var, n_select, replace=False)
-            X[i, selected_indices] = 1
+            # 初始化种群矩阵（整数类型）
+            X = np.zeros((n_samples, n_var), dtype=int)
 
-        return X
+            for i in range(n_samples):
+                # 随机选择n_select个位置设置为1
+                selected_indices = np.random.choice(n_var, n_select, replace=False)
+                X[i, selected_indices] = 1
+
+            return X
 
 
-# ==================== 指标计算 ====================
+    class StrategyPortfolioProblem(Problem):
+        """
+        策略组合优化问题
 
-def basic_metricsv3(
-        positions: np.ndarray,
-        close: np.ndarray,
-        open_: np.ndarray,
-        datetime_arr: np.ndarray,
-        strategy_name: str,
-        fees: float = 0.004,
-        rf: float = 0.00,
-        jz_mode: str = "d",
-        time_start: pd.Timestamp | None = None,
-):
-    """Numpy 优化版回测指标计算
+        从N个策略中选择X个策略的组合，根据配置优化组合的各项指标
+        """
 
-    Args:
-        positions: 持仓序列（1=多头, -1=空头, 0=空仓）
-        close: 收盘价序列
-        open_: 开盘价序列
-        datetime_arr: 时间序列（pd.Timestamp 的 numpy 数组）
-        strategy_name: 策略名称标识
-        fees: 单边交易成本比例
-        rf: 无风险收益率
-        jz_mode: 净值模式 ('f'=复利, 'd'=单利)
-        time_start: 子周期起始时间（None 表示全时段）
+        def __init__(
+                self,
+                jz_data_dict: Dict[str, pd.Series],  # {策略名称: 净值序列}
+                backtest_config: Dict,
+                objectives_config: List[Dict],
+                n_select: int = 10,
+                pos_data_dict: Dict[str, pd.Series] = None,  # {策略名称: 持仓序列}
+                mk_data_dict: Dict[str, pd.Series] = None,
+                metrics_data_dict: Dict[str, Dict] = None,  # {策略名称: 指标字典}
+                save_dir_path: str = None,
+                debug_plot: Dict = None,  # 调试绘图配置（原脚本全局变量 ENABLE_REALTIME_PLOTTING / PLOT_EVERY_N_EVALUATIONS）
+                eval_pool=None,
+                second_opt_config={"func_name": "second_opt_qt_updn",
+                                   "opt_lable": "second_opt_qt_updn",
+                                   "N1": 150,
+                                   "param_grid": [[0.1, 0.2]],
+                                   "fees_new": 0.0005,
+                                   "fees_raw": 0.0005,
+                                   }
 
-    Returns:
-        (净值曲线数组, 指标字典)
-    """
-    n = len(positions)
-    if n == 0:
-        return np.array([]), {}
+        ):
 
-    pos = positions.astype(np.float64)
+            self.jz_data_dict = jz_data_dict
+            self.mk_data_dict = mk_data_dict
+            self.backtest_config = backtest_config
+            self.objectives_config = objectives_config
+            self.n_select = n_select
+            self.n_strategies = len(jz_data_dict)
+            self.strategy_names = list(jz_data_dict.keys())
+            self.pos_data_dict = pos_data_dict or {}
+            self.metrics_data_dict = metrics_data_dict or {}
+            self.total_return_val = 0.1
+            self.save_raw_path = os.path.join(save_dir_path, "raw_results.csv")
+            self.debug_plot = debug_plot or {'enable_realtime_plotting': False, 'plot_every_n_evaluations': 10}
+            self.eval_pool = eval_pool  # 【修复2026-08-31】原硬编码 None：run_portfolio_optimization 传入的池被丢弃，并行从未生效
+            self.evaluation_cache = {}  # 【V320】单品种评估并行池（None=串行，与V310行为一致）
+            self.cache_misses = 0
+            self.cache_hits = 0
+            self.n_gen = 0
+            self.second_opt_config = second_opt_config
+            # 决策变量：每个策略是否被选中（二进制）
+            n_var = self.n_strategies
+            n_obj = len(objectives_config)  # 根据配置动态确定目标数量
+            n_constr = 1  # 1个约束：选择数量约束
+            xl = np.zeros(n_var)
+            xu = np.ones(n_var)
 
-    # --- 前后位移持仓，用于检测开仓/平仓 ---
-    prev_position = np.empty(n, dtype=np.float64)
-    prev_position[0] = 0.0
-    prev_position[1:] = pos[:-1]
+            super().__init__(n_var=n_var, n_obj=n_obj, n_constr=n_constr, xl=xl, xu=xu)
 
-    next_position = np.empty(n, dtype=np.float64)
-    next_position[:-1] = pos[1:]
-    next_position[-1] = 0.0
+            logger.info(f"优化问题初始化: {n_var}个候选策略，选择{n_select}个，{n_obj}个优化目标")
+            logger.info(f"优化目标配置:")
+            for i, obj in enumerate(objectives_config):
+                direction_str = "最大化" if obj['direction'] < 0 else "最小化"
+                logger.info(f"  目标{i + 1}: {obj['name']} ({direction_str}, 权重={obj.get('weight', 1.0)})")
 
-    is_open_pos = (pos != prev_position) & (pos != 0)
-    is_close_pos = (pos != next_position) & (pos != 0)
-    is_pos_changed = pos != prev_position
+        def _evaluate(self, X, out, *args, **kwargs):
+            """评估目标函数 - 支持缓存与多进程并行计算"""
+            n_samples = X.shape[0]
+            n_obj = len(self.objectives_config)
+            F = np.zeros((n_samples, n_obj))
+            G = np.zeros((n_samples, 1))
 
-    # --- 交易成本 ---
-    fee_arr = fees * (
-            is_open_pos.astype(np.float64) + is_close_pos.astype(np.float64)
-    ) * np.abs(pos - prev_position)
+            result_all = []
+            direction_map = {"max": -1, "min": 1}
+            self.n_gen += 1
 
-    # --- 复利收益 ---
-    pct_chg = np.empty(n, dtype=np.float64)
-    pct_chg[0] = 0.0
-    pct_chg[1:] = (close[1:] - close[:-1]) / close[:-1]
-    raw_return = pct_chg * pos
-    raw_return[is_open_pos] = (
-            (close[is_open_pos] / open_[is_open_pos] - 1) * pos[is_open_pos]
-    )
-    net_return = raw_return - fee_arr
+            # ---- 阶段1：解码、约束检查与缓存查找 ----
+            rows_of_key = {}  # strategy_key -> 行号列表
+            need_eval = []  # [(strategy_key, selected_indices, selected_jz_series, selected_pos_series)]
 
-    # --- 单利收益 ---
-    open_price = np.where(is_open_pos, open_, np.nan)
-    open_price = pd.Series(open_price).ffill().to_numpy()
-    with np.errstate(divide='ignore', invalid='ignore'):
-        cum_return_no_fee = (close / open_price - 1) * pos
+            for i in range(n_samples):
+                x = X[i, :]
+                selected_indices = np.where(x > 0.5)[0]
 
-    # --- 累计净值 ---
-    if jz_mode == 'f':
-        jz_arr = np.cumprod(net_return + 1)
-    elif jz_mode == 'd':
-        daily_raw_return = np.empty(n, dtype=np.float64)
-        daily_raw_return[0] = np.nan
-        daily_raw_return[1:] = cum_return_no_fee[1:] - cum_return_no_fee[:-1]
-        daily_raw_return[is_pos_changed] = cum_return_no_fee[is_pos_changed]
-        cumsum_input = daily_raw_return - fee_arr
-        nan_mask = np.isnan(cumsum_input)
-        cumsum_input = np.where(nan_mask, 0.0, cumsum_input)
-        jz_arr = np.cumsum(cumsum_input) + 1
-        jz_arr[nan_mask] = 1.0
-    else:
-        raise ValueError(f"无效的 jz_mode: {jz_mode}")
+                # 约束计算：选择数量必须严格等于 n_select
+                G[i, 0] = abs(len(selected_indices) - self.n_select)
 
-    # --- 基础指标 ---
-    total_return = jz_arr[-1] - 1
-    total_days = (datetime_arr[-1] - datetime_arr[0]) / np.timedelta64(1, 's') / (24 * 3600)
+                # 约束不满足，直接设为无穷大/惩罚值，跳过后续处理
+                if G[i, 0] > 0 or len(selected_indices) < 2:
+                    penalty_value = 999.0
+                    F[i, :] = [penalty_value if obj.get('direction', 1) > 0 else -penalty_value
+                               for obj in self.objectives_config]
+                    continue
 
-    time_diffs_s = (
-        np.diff(datetime_arr).astype('timedelta64[s]').astype(np.float64)
-    )
-    days_per_bar = np.nanmean(time_diffs_s) / (24 * 3600)
+                # 生成策略唯一键 (使用排序后的索引组合作为 Key)
+                strategy_key = tuple(sorted(selected_indices.tolist()))
+                rows_of_key.setdefault(strategy_key, []).append(i)
 
-    if total_return >= 0:
-        annualized_return = (1 + total_return) ** (365 / total_days) - 1
-    else:
-        annualized_return = -((1 - total_return) ** (365 / total_days) - 1)
+                # 从缓存查找（同代重复 key 仅首个提取去评估）
+                first_seen = len(rows_of_key[strategy_key]) == 1
+                if strategy_key in self.evaluation_cache or not first_seen:
+                    self.cache_hits += 1
+                else:
+                    # 提取该策略组合所需的数据对象
+                    selected_metrics_data_dict = {self.strategy_names[idx]: self.metrics_data_dict[self.strategy_names[idx]] for idx in selected_indices}
+                    selected_jz_series = {self.strategy_names[idx]: self.jz_data_dict[self.strategy_names[idx]] for idx in selected_indices}
+                    selected_pos_series = ({self.strategy_names[idx]: self.pos_data_dict[self.strategy_names[idx]] for idx in selected_indices}
+                                           if self.pos_data_dict else None)
 
-    daily_std = np.nanstd(net_return) * np.sqrt(1 / days_per_bar)
-    annualized_std = daily_std * (365 ** 0.5)
+                    need_eval.append((strategy_key, selected_jz_series, selected_pos_series, selected_metrics_data_dict))
 
-    # 最大回撤（正数）
-    running_max = np.maximum.accumulate(jz_arr)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        drawdown = (running_max - jz_arr) / running_max
-    max_drawdown = 0.0 if np.all(np.isnan(drawdown)) else np.nanmax(drawdown)
+            # ---- 阶段2：未命中 Cache 的个体批量评估（并行池 或 串行） ----
+            metrics_by_key = {}
+            if need_eval:
+                if getattr(self, 'eval_pool', None) is not None:
+                    async_results = [self.eval_pool.apply_async(_eval_portfolio_worker, args=(jz_s, pos_s, metrics_dict, self.second_opt_config))
+                                     for strategy_key, jz_s, pos_s, metrics_dict in need_eval]
 
-    # 最大回撤持续时间（天）
-    is_drawdown = jz_arr < running_max
-    prev_is_drawdown = np.concatenate([[False], is_drawdown[:-1]])
-    next_is_drawdown = np.concatenate([is_drawdown[1:], [False]])
-    is_drawdown_start = np.where((~prev_is_drawdown) & is_drawdown)[0]
-    is_drawdown_end = np.where(is_drawdown & (~next_is_drawdown))[0]
-    max_drawdown_duration_days = 0.0 if len(is_drawdown_end) == 0 else np.max(is_drawdown_end - is_drawdown_start + 1) * days_per_bar
+                    for need_ret, ar in zip(need_eval, async_results):
+                        strategy_key = need_ret[0]
+                        try:
+                            ret_key, portfolio_metrics = ar.get()
+                        except Exception as e:
+                            logger.error(f"组合评估 worker 异常 {strategy_key}: {e}")
+                            metrics_by_key[strategy_key] = None
+                            continue
 
-    # Sharpe / Sortino / Calmar
-    sharpe = (
-        (annualized_return - rf) / annualized_std
-        if annualized_std != 0 else 0.0
-    )
-    negative_returns = net_return[net_return < 0]
-    if len(negative_returns) == 0:
-        sortino = 100
-    else:
-        year_downside_std = (
-                np.std(negative_returns) * np.sqrt(1 / days_per_bar) * (365 ** 0.5)
-        )
-        sortino = (
-            (annualized_return - rf) / year_downside_std
-            if year_downside_std != 0 else 0.0
-        )
-    calmar = annualized_return / max_drawdown if max_drawdown != 0 else 0.0
+                        if portfolio_metrics is None:
+                            metrics_by_key[strategy_key] = None
+                            continue
 
-    # 总交易成本 & bar 胜率
-    total_cost = np.sum(fee_arr)
-    total_hold_bars = np.sum(pos != 0)
-    bar_win_rate = (
-        np.sum(net_return > 0) / total_hold_bars
-        if total_hold_bars > 0 else 0.0
-    )
+                        self.evaluation_cache[strategy_key] = portfolio_metrics
+                        self.cache_misses += 1
+                        metrics_by_key[strategy_key] = portfolio_metrics
 
-    # --- 单笔交易统计 ---
-    bar_index = np.arange(n)
-    open_index_arr = np.where(is_open_pos, bar_index, np.nan)
-    open_index_arr = pd.Series(open_index_arr).ffill().to_numpy()
+                        if portfolio_metrics.get('total_return', 0) > self.total_return_val:
+                            result_all.append(portfolio_metrics)
+                else:
+                    # 【串行模式】
+                    for strategy_key, jz_s, pos_s, metrics_dict in need_eval:
+                        try:
 
-    # 安全地处理 NaN 值：将 NaN 替换为 0（这些位置不会被用于计算）
-    open_index_arr = np.nan_to_num(open_index_arr, nan=0.0).astype(np.int64)
-    trade_duration = np.where(
-        is_close_pos, bar_index - open_index_arr + 1, np.nan
-    )
-    trades_count = int(np.sum(~np.isnan(trade_duration)))
+                            portfolio_metrics = compute_portfolio_metrics_from_jz(
+                                jz_s,
+                                pos_s,
+                                self.mk_data_dict,
+                                self.backtest_config,
 
-    if trades_count == 0:
-        avg_hold_days = 0.0
-        trade_win_rate = 0.0
-        profit_factor = 0.0
-    else:
-        avg_hold_days = np.nansum(trade_duration) / trades_count * days_per_bar
-        trade_pnl = np.where(
-            is_close_pos, cum_return_no_fee - 2 * fees, np.nan
-        )
-        valid_mask = ~np.isnan(trade_pnl)
-        is_profit = (trade_pnl > 0) & valid_mask
-        is_loss = (trade_pnl <= 0) & valid_mask
-        win_count = int(np.sum(is_profit))
-        loss_count = int(np.sum(is_loss))
-        trade_win_rate = win_count / trades_count
-        avg_win = np.mean(trade_pnl[is_profit]) if win_count > 0 else 0.0
-        avg_loss = np.mean(trade_pnl[is_loss]) if loss_count > 0 else 0.0
-        profit_factor = -avg_win / avg_loss if avg_loss != 0 else 100
+                                metrics_dict,
+                                is_plot=False
+                            )
+                            if not portfolio_metrics:  # 空字典视为失败
+                                portfolio_metrics = None
+                            self.evaluation_cache[strategy_key] = portfolio_metrics
+                            self.cache_misses += 1
+                            metrics_by_key[strategy_key] = portfolio_metrics
 
-    # --- 组装结果 ---
-    metrics = {
-        "总收益率%": float(round(total_return * 100, 3)),
-        "年化收益率%": float(round(annualized_return * 100, 3)),
-        "最大回撤%": float(round(max_drawdown * 100, 3)),
-        "最大回撤持续天数": float(round(max_drawdown_duration_days, 3)),
-        "sharpe比率": float(round(sharpe, 3)),
-        "sortino比率": float(round(sortino, 3)),
-        "calmar比率": float(round(calmar, 3)),
-        "年化波动率%": float(round(annualized_std * 100, 3)),
-        "日波动率%": float(round(daily_std * 100, 3)),
-        "均持天数": float(round(avg_hold_days, 3)),
-        "交易次数": float(trades_count),
-        "交易胜率%": float(round(trade_win_rate * 100, 3)),
-        "盈亏比": float(round(profit_factor, 3)),
-        "bar胜率%": float(round(bar_win_rate * 100, 3)),
-        "总交易成本%": float(round(total_cost * 100, 3)),
-    }
+                            if portfolio_metrics.get('total_return', 0) > self.total_return_val:
+                                result_all.append(portfolio_metrics)
 
-    if time_start is None:
-        metrics = {f"total+{k}": v for k, v in metrics.items()}
-        metrics = {
-            **{
-                "策略名称": strategy_name,
-                "开始时间": datetime_arr[0],
-                "结束时间": datetime_arr[-1],
-            },
-            **metrics,
-        }
-    else:
-        metrics = {f"{time_start:%Y-%m-%d}+{k}": v for k, v in metrics.items()}
+                        except Exception as e:
+                            errstr = traceback.format_exc()
+                            logger.warning(f"组合评估失败 {strategy_key}: {e}\n{errstr}")
+                            metrics_by_key[strategy_key] = None
 
-    return jz_arr, metrics
+            # ---- 阶段3：回填 F 矩阵 ----
+            for strategy_key, rows in rows_of_key.items():
+                metrics = self.evaluation_cache.get(strategy_key)
+                if metrics is None:
+                    metrics = metrics_by_key.get(strategy_key)
 
+                # 评估失败则填充惩罚值
+                if metrics is None:
+                    penalty_value = 999.0
+                    for i in rows:
+                        F[i, :] = [penalty_value if obj.get('direction', 1) > 0 else -penalty_value
+                                   for obj in self.objectives_config]
+                    continue
+
+                # 正常填入指标
+                for obj_idx, obj_config in enumerate(self.objectives_config):
+                    metric_name = obj_config['name']
+                    weight = obj_config.get('weight', 1.0)
+
+                    # 获取方向配置（适配 'direction' 或 'optimize' 参数名）
+                    if 'direction' in obj_config:
+                        direction = obj_config['direction']
+                    elif 'optimize' in obj_config:
+                        direction = direction_map[obj_config['optimize']]
+                    else:
+                        direction = 1
+
+                    value = metrics.get(metric_name, 0)
+                    if value is None or (isinstance(value, (float, np.floating)) and np.isnan(value)):
+                        value = 999.0 if obj_config.get('direction', 1) > 0 else -999.0
+                    for i in rows:
+                        F[i, obj_idx] = value * direction * weight
+
+                    for i in rows:
+                        F[i, obj_idx] = value * direction * weight
+
+            # 保存计算成功的原始指标
+            if result_all:
+                res_df_all = pd.DataFrame(result_all)
+                res_df_all.to_csv(self.save_raw_path, index=False, mode='a', header=not os.path.exists(self.save_raw_path))
+                if self.n_gen % 20 == 0:
+                    logger.info(f"保存了 {len(result_all)} 行原始指标数据{self.save_raw_path}")
+
+            out["F"] = np.nan_to_num(F, nan=999.0)
+            out["G"] = np.nan_to_num(G, nan=999.0)
 
 # ==================== 二次优化层（组合持仓 -> 二次信号） ====================
 
@@ -335,6 +338,23 @@ def second_opt_qt_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
     return dfpos
 
 
+def second_opt_num_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
+    pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
+    dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
+
+    if N3 > 0:
+
+        dfpos.loc[dfpos['portfolio_pos'] > N2, 'pos'] = 1
+        dfpos.loc[dfpos['portfolio_pos'] <=N2, 'pos'] = 0
+    if N3 < 0:
+
+        dfpos.loc[dfpos['portfolio_pos'] < -N2, 'pos'] = -1
+        dfpos.loc[dfpos['portfolio_pos'] >= -N2, 'pos'] = 0
+
+
+    return dfpos
+
+
 def second_opt_std_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
@@ -360,6 +380,7 @@ def second_opt_std_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
 SECOND_OPT_FUNCS = {
     'second_opt_mean_updn': second_opt_mean_updn,
     'second_opt_qt_updn': second_opt_qt_updn,
+    'second_opt_num_updn': second_opt_num_updn,
     'second_opt_std_updn': second_opt_std_updn,
 }
 
@@ -368,7 +389,7 @@ SECOND_OPT_CONFIG_DEFAULT = {
     'func_name': 'second_opt_qt_updn',   # 可选 second_opt_mean_updn / second_opt_std_updn
     'N1': 150,
     'param_grid': [[0.1, 0.2]],          # 待遍历的 (n2, n3) 参数组合
-    'fees_new': 0.0006,                  # 二次信号(new_jz)回测费率
+    'fees_new': 0.0005,                  # 二次信号(new_jz)回测费率
     'fees_raw': 0.0005,                  # 原始组合持仓(jz_raw)回测费率
 }
 
@@ -381,7 +402,6 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
     is_plot=True 时遍历 second_opt_config['param_grid'] 做二次优化信号回测并绘图对比
     （适配：is_plot 由 eval_sec 透传进来，second_opt_config 由 config 提供）
     """
-
     from cal_func.exit_pool_2 import trailing_stop_profit,trail_multiple_exit_1,trailing_stop
     pos_columns = [col for col in df_pos.columns if col.startswith('strategy_') or ("&" in col)]
 
@@ -393,11 +413,69 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
 
     jz_columns = [col for col in dfjz.columns if col.startswith('strategy_') or ("&" in col)]
     dfjz['portfolio_jz'] = dfjz[jz_columns].mean(axis=1)
+    res1 = {}
+
     df_pos['portfolio_pos'] = df_pos[pos_columns].mean(axis=1).shift().fillna(0)
-    jz_arr1, res1 = basic_metricsv3(positions=df_pos['portfolio_pos'].to_numpy(), close=close, open_=open_,
-                                    datetime_arr=datetime_arr, strategy_name='raw_jz',
-                                    fees=second_opt_config['fees_new'], rf=0.00, jz_mode="d", time_start=None)
-    dfjz['portfolio_jz'] = jz_arr1
+    df_pos['portfolio_pos'] = df_pos['portfolio_pos'].ffill().fillna(0)
+    jz_arr0, res0 = basic_metricsv3(positions=df_pos['portfolio_pos'].to_numpy(), close=close, open_=open_,
+                                    datetime_arr=datetime_arr, strategy_name='jz_raw',
+                                    fees=second_opt_config['fees_raw'], rf=0.000, jz_mode="d", time_start=None)
+    dfjz['raw_jz'] = jz_arr0
+    dfjz['datetime'] = mk_df['datetime']
+    dfjz['close'] = mk_df['close']
+    dfjz['datetime'] = pd.to_datetime(dfjz['datetime'])
+
+    # from matplotlib.figure import Figure
+    # fig = Figure(figsize=(10, 10))
+    # axs = fig.subplots(2, 1, sharex=1)
+    # import matplotlib
+    # matplotlib.use('TkAgg', force=True)
+    # fig0,axs = plt.subplots(2,1,sharex=True)
+    # ax1 = axs[0]
+    # ax2 = axs[1]
+    #
+    # ax1.set_title(rf"{second_opt_config['opt_lable']}-{second_opt_config['func_name']}")
+    # ax1.plot(dfjz['close']/dfjz['close'].iloc[0], label='close')
+    # ax1.plot(dfjz['portfolio_jz'], label='portfolio_jz')
+    # ax1.plot(dfjz['raw_jz'], label='raw_jz_pos')
+    # ax1.legend()
+    # ax2.plot(df_pos['portfolio_pos'], label='portfolio_pos')
+
+    # plt.show()
+    # fig.savefig(second_opt_config.get('plt_path'), dpi=500, bbox_inches='tight')
+    # jz_arr1, res1 = basic_metricsv3(positions=df_pos['portfolio_pos'].to_numpy(), close=close, open_=open_,
+    #                                 datetime_arr=datetime_arr, strategy_name='raw_jz',
+    #                                 fees=second_opt_config['fees_new'], rf=0.000, jz_mode="d", time_start=None)
+    # dfjz['jz_arr1'] = jz_arr1
+    #
+    # dfjz2 = dfjz.copy()
+    # import matplotlib
+    # matplotlib.use('TkAgg', force=True)
+    # fig0,axs = plt.subplots(5,1,sharex=True)
+    # for cl0 in pos_columns:
+    #     jz_arr1, res1 = basic_metricsv3(positions=df_pos[cl0].shift().fillna(0).to_numpy(), close=close, open_=open_,
+    #                                 datetime_arr=datetime_arr, strategy_name='raw_jz',
+    #                                 fees=second_opt_config['fees_new'], rf=0.000, jz_mode="d", time_start=None)
+    #     dfjz2[cl0] = jz_arr1
+    #
+    #     axs[0].plot(jz_arr1,label=cl0)
+    #     # axs[0].legend()
+    #
+    #     axs[1].plot(dfjz[cl0],label=cl0)
+    #     # axs[1].legend()
+    #
+    #     axs[2].plot(df_pos[cl0].shift().fillna(0),label=cl0)
+    #     axs[2].legend()
+    #     print(res1)
+    # axs[3].plot(dfjz['jz_arr1'], label='jz_arr1')
+    # axs[3].plot(dfjz['portfolio_jz'], label='jz_arr2')
+    # axs[3].plot(dfjz2[pos_columns].mean(axis=1), label='jz_arr3')
+    # axs[3].legend()
+    #
+    # axs[4].plot( df_pos['portfolio_pos'], label='jz_arr3')
+    # axs[4].legend()
+    # plt.show()
+
 
     if is_plot:
         for (n2, n3) in second_opt_config['param_grid']:
@@ -408,6 +486,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
 
             func = SECOND_OPT_FUNCS[second_opt_config['func_name']]  # 原 eval(fanc_name)
             dfpos = func(df_pos.copy(), N1=second_opt_config['N1'], N2=n2, N3=n3)
+            dfpos['pos'] = dfpos['pos'].shift().ffill().fillna(0)
 
             # dfpos['entry_signal'] =  np.where(dfpos['pos'].diff() <0,-1,0)
             # mk_df['entry_signal'] = dfpos['entry_signal']
@@ -416,31 +495,18 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
             # exit_signal = trail_multiple_exit_1(mk_df,  60,3.05,15,2.05,"EMA")
             # dfpos.loc[dfpos['entry_signal'].abs() > 0,"pos"] = -1
             # dfpos.loc[exit_signal,"pos"] = 0
-            # dfpos['pos'] = dfpos['pos'].shift().ffill().fillna(0)
+
+
 
             jz_arr1, res1 = basic_metricsv3(positions=dfpos['pos'].to_numpy(), close=close, open_=open_,
                                             datetime_arr=datetime_arr, strategy_name='new_jz',
-                                            fees=second_opt_config['fees_new'], rf=0.00, jz_mode="d", time_start=None)
+                                            fees=second_opt_config['fees_new'], rf=0.000, jz_mode="d", time_start=None)
             dfjz['opt_jz'] = jz_arr1
 
             if 1:
 
-                dfpos['portfolio_pos'] = dfpos['portfolio_pos'].ffill().fillna(0)
-                jz_arr0, res0 = basic_metricsv3(positions=dfpos['portfolio_pos'].to_numpy(), close=close, open_=open_,
-                                                datetime_arr=datetime_arr, strategy_name='jz_raw',
-                                                fees=second_opt_config['fees_raw'], rf=0.00, jz_mode="d", time_start=None)
-                dfjz['raw_jz'] = jz_arr0
-                dfjz['datetime'] = mk_df['datetime']
-                dfjz['close'] = mk_df['close']
-                dfjz['datetime'] = pd.to_datetime(dfjz['datetime'])
                 dfjz = dfjz.sort_values('datetime').reset_index(drop=True)
 
-                import matplotlib
-                # 确保使用交互式后端
-                matplotlib.use('TkAgg', force=True)
-                plt.plot(dfjz['raw_jz'])
-                plt.plot(dfpos['portfolio_pos'])
-                plt.show()
 
                 def recal(dfjz0, inv='1MS'):
                     grouper = pd.Grouper(key='datetime', freq=inv, closed='left')
@@ -448,6 +514,9 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                         lambda x: x / x.iloc[0] if len(x) > 0 else np.nan
                     )
                     dfjz0['raw_jz'] = dfjz0.groupby(grouper)['raw_jz'].transform(
+                        lambda x: x / x.iloc[0] if len(x) > 0 else np.nan
+                    )
+                    dfjz0['portfolio_jz'] = dfjz0.groupby(grouper)['portfolio_jz'].transform(
                         lambda x: x / x.iloc[0] if len(x) > 0 else np.nan
                     )
                     dfjz0['close'] = dfjz0.groupby(grouper)['close'].transform(
@@ -458,10 +527,14 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
 
                 dfjz0 = recal(dfjz.copy(), '1MS')
 
-                import matplotlib
-                # 确保使用交互式后端
-                matplotlib.use('TkAgg', force=True)
-                fig,axs = plt.subplots(4,1, figsize=(10,10),sharex=1)
+                # 【修复2026-09-03】原 force TkAgg + plt.show 被注释 → Tk 窗口建了不进 mainloop，
+                # 进程退出时 Tcl_AsyncDelete 崩溃（退出码 -2147483645）。改用无 GUI 的 Figure 直建：
+                # savefig 留档行为不变、不弹窗（原本也未弹），计算逻辑零改动
+                from matplotlib.figure import Figure
+                n_t = 600
+
+                fig = Figure(figsize=(10, 10))
+                axs = fig.subplots(4, 1, sharex=1)
                 ax1 = axs[0]
                 ax2 = axs[1]
                 ax3 = axs[2]
@@ -469,22 +542,24 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                 ax1.set_title(rf"{second_opt_config['opt_lable']}-{second_opt_config['func_name']}-{n2},{n3}")
                 ax1.plot(dfjz0['close'], label='close')
                 ax1.plot(dfjz0['opt_jz'], label='new')
-                ax1.plot(dfjz0['raw_jz'], label='raw')
-                ax1.vlines(dfjz0[dfjz0['interval_start'] == dfjz0['datetime']].index, 0.9, dfjz0['opt_jz'].max()+0.05, linestyles="dashed", linewidth=1.1, colors='b')
-                # ax1.set_xticks(mk_df.index[::300], mk_df['datetime'].dt.strftime('%Y-%m-%d')[::300], rotation=50)
+                ax1.plot(dfjz0['raw_jz'], label='raw-pos_cal')
+                ax1.plot(dfjz0['portfolio_jz'], label='portfolio_jz')
+                ax1.vlines(dfjz0[dfjz0['interval_start'] == dfjz0['datetime']].index, 0.9, dfjz0['opt_jz'].max()+0.1, linestyles="dashed", linewidth=1.1, colors='b')
+                ax1.set_xticks(mk_df.index[::n_t], mk_df['datetime'].dt.strftime('-%m-%d')[::n_t], rotation=90)
                 ax1.grid()
                 ax1.legend()
                 ax2.plot(close / close[0], label='close')
                 ax2.plot(dfjz['opt_jz'], label='new')
                 ax2.plot(dfjz['raw_jz'], label='raw')
+                ax2.plot(dfjz['portfolio_jz'], label='portfolio_jz')
                 ax2.twinx().plot(100*(1-dfjz['opt_jz']/dfjz['opt_jz'].cummax()), label='mmd',alpha=0.35)
-                # ax2.set_xticks(mk_df.index[::300], mk_df['datetime'].dt.strftime('%Y-%m-%d')[::300], rotation=50)
+                ax2.set_xticks(mk_df.index[::n_t], mk_df['datetime'].dt.strftime('-%m-%d')[::n_t], rotation=90)
                 ax2.grid()
                 ax2.legend()
 
                 ax3.plot(dfpos['portfolio_pos'], label='portfolio_pos')
                 ax3.plot(dfpos['pos'] + 2, label='pos')
-                # ax3.set_xticks(mk_df.index[::300], mk_df['datetime'].dt.strftime('%Y-%m-%d')[::300], rotation=50)
+                ax3.set_xticks(mk_df.index[::n_t], mk_df['datetime'].dt.strftime('-%m-%d')[::n_t], rotation=90)
                 ax3.grid()
                 ax3.legend()
 
@@ -499,13 +574,13 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                 items1 = [f'{k.split("+")[-1]}:{v}' for k, v in res1.items()][3:-1]
                 ax4.text(0.01, 0.44, 'new_jz:' + "\n".join(" |".join(items1[i:i + 5]) for i in range(0, len(items1), 5)),
                          ha='left', va='top', transform=ax4.transAxes)
-                ax4.set_xticks(mk_df.index[::300])
-                ax4.set_xticklabels(mk_df['datetime'].dt.strftime('%Y-%m-%d')[::300], rotation=70)
+                ax4.set_xticks(mk_df.index[::n_t])
+                ax4.set_xticklabels(mk_df['datetime'].dt.strftime('%y-%m-%d')[::n_t], rotation=90, fontsize=6)
                 # plt.show()
                 fig.savefig(second_opt_config.get('plt_path'), dpi=500, bbox_inches='tight')
-                plt.close()
+                # plt.close()  # 【修复2026-09-03】直建 Figure 无 GUI/Tk 资源，无需 pyplot close
 
-    return dfjz, df_pos
+    return dfjz, df_pos,res1
 
 
 def detect_direction_from_csv_path(csv_path: str) -> bool:
@@ -794,9 +869,10 @@ def eval_sec(jz_series_list,
         return
 
     mk_df = pd.DataFrame(mk_data_dict)
-    combined_jz, combined_pos = on_second_stg_run(combined_jz, combined_pos, mk_df, is_plot, second_opt_config)
 
-    return combined_jz, combined_pos
+    combined_jz, combined_pos, res1 = on_second_stg_run(combined_jz, combined_pos, mk_df, is_plot, second_opt_config)
+
+    return combined_jz, combined_pos, res1
 
 
 def compute_portfolio_metrics_from_jz(
@@ -804,6 +880,7 @@ def compute_portfolio_metrics_from_jz(
         pos_series_list,
         mk_data_dict={},
         backtest_config={},
+        metrics_dict={},
         is_plot=False,
         second_opt_config: Dict = None,
 ) -> Dict:
@@ -823,7 +900,7 @@ def compute_portfolio_metrics_from_jz(
     }
     try:
         mk_df = pd.DataFrame(mk_data_dict)
-        combined_jz, combined_pos = eval_sec(jz_series_list, pos_series_list,
+        combined_jz, combined_pos,res_raw = eval_sec(jz_series_list, pos_series_list,
                                              mk_data_dict, backtest_config,
                                              is_plot, second_opt_config)
         jz_columns = [col for col in combined_jz.columns if col.startswith('strategy_') or ("&" in col)]
@@ -831,13 +908,8 @@ def compute_portfolio_metrics_from_jz(
             logger.warning("组合净值数据不足，返回惩罚值")
             return res00
 
-        # 使用metrics_from_jz计算组合指标
-        if is_plot:
-            portfolio_jz_series = combined_jz['opt_jz']  # 断链修复后，is_plot=True 时该列已生成
-        else:
-            portfolio_jz_series = combined_jz['portfolio_jz']
 
-
+        portfolio_jz_series = combined_jz['portfolio_jz']
         portfolio_metrics_raw = metrics_from_jz(jz_series=portfolio_jz_series,
                                                 time_series=mk_df['datetime'],
                                                 strategy_name="portfolio",
@@ -846,26 +918,72 @@ def compute_portfolio_metrics_from_jz(
                                                 annual_days=365,
                                                 )
 
+        def corr_func(per_jz0,per_pos0):
+
+
+
+            # 取上三角矩阵（不含对角线）的平均值
+            correlation_matrix = per_jz0.pct_change().corr()
+            mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
+            avg_correlation = correlation_matrix.where(mask).stack().mean()
+            corr_jz=avg_correlation
+
+
+            correlation_matrix = per_pos0.pct_change().corr()
+            mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
+            avg_pos_correlation = correlation_matrix.where(mask).stack().mean()
+            corr_pos = avg_pos_correlation
+
+
+            return corr_jz, corr_pos
+
         if backtest_config['resample_rule']:
             all_pf = []
+            mmdlist=[]
+            rtnlist=[]
+            calmarlist=[]
+            corr_jz_list = []
+            corr_pos_list = []
+            sl_list = []
+            bar_sl_list = []
             for time_start, sub_df in mk_df.resample(backtest_config['resample_rule'], on='datetime', closed="left", label="left"):
                 if sub_df['datetime'].max() - sub_df['datetime'].min() < pd.Timedelta(days=5):
                     continue
+                jz_per_df = portfolio_jz_series[sub_df.index] / portfolio_jz_series[sub_df.index].iloc[0]
+                corr_jz, corr_pos = corr_func(combined_jz[jz_columns].loc[sub_df.index], combined_pos[jz_columns].loc[sub_df.index])
 
                 sub_metrics = metrics_from_jz(
-                    jz_series=portfolio_jz_series[sub_df.index]/portfolio_jz_series[sub_df.index].iloc[0],
-                    time_series=sub_df['datetime'],
-                    strategy_name="portfolio",
-                    rf=backtest_config['rf'],
-                    time_start=None,
-                    annual_days=365
-                )
+                                                jz_series=jz_per_df,
+                                                time_series=sub_df['datetime'],
+                                                strategy_name="portfolio",
+                                                rf=backtest_config['rf'],
+                                                time_start=None,
+                                                annual_days=365
+                                            )
+
+                calmar0 = sub_metrics['calmar比率']
+                mmd0 = sub_metrics['最大回撤%']
+                rtn0 = sub_metrics['总收益率%']
+                # sl0 = sub_metrics['交易胜率%']
+                bar_sl0 = sub_metrics['bar胜率%']
                 sp = sub_metrics.get('sharpe比率', 0.0)*sub_metrics.get('总收益率%', 0.0)/ sub_metrics.get('最大回撤%', 1.0) if sub_metrics.get('最大回撤%', 1.0) != 0 else 0.0
-                all_pf.append(abs(sp))
+
+                calmarlist.append(calmar0)
+                mmdlist.append(mmd0)
+                rtnlist.append(rtn0)
+                # sl_list.append(sl0)
+                bar_sl_list.append(bar_sl0)
+
+
+                sub_metrics['corr_jz'] = corr_jz
+                sub_metrics['corr_pos'] = corr_pos
+                corr_jz_list.append(corr_jz)
+                corr_pos_list.append(corr_pos)
+                all_pf.append(sp)
+
                 sub_metrics = {rf'{time_start.strftime("%y-%m-%d")}+{k}': v for k, v in sub_metrics.items() if k in ['总收益率%', '最大回撤%']}
                 portfolio_metrics_raw.update(sub_metrics)
 
-        portfolio_metrics_raw["评分"] = np.mean(all_pf)
         cl_genes =[]
         for clname in jz_columns:
             for cl2 in clname.split('&')[:-2]:
@@ -873,22 +991,24 @@ def compute_portfolio_metrics_from_jz(
                     cl_genes.append(cl3.split('^')[0])
         portfolio_metrics_raw["基因多样性"] = 100*len(set(cl_genes))/len(cl_genes)
 
+        corr_jz, corr_pos = corr_func(combined_jz[jz_columns],combined_pos[jz_columns])
+        portfolio_metrics_raw['avg_correlation'] = corr_jz
+        portfolio_metrics_raw['avg_pos_correlation'] = corr_pos
+        portfolio_metrics_raw['mean_corr_pos'] = np.mean(corr_pos_list)
+        portfolio_metrics_raw['mean_corr_jz'] = np.mean(corr_jz_list)
+        portfolio_metrics_raw['per_mmd_max'] = np.max(mmdlist)
+        portfolio_metrics_raw['per_ret_mean'] = np.mean(rtnlist)
+        portfolio_metrics_raw['per_cm'] = np.mean(calmarlist)
+        portfolio_metrics_raw["bar_sl"] = np.mean(bar_sl_list)
+        portfolio_metrics_raw["评分"] = np.mean(all_pf)
+        if metrics_dict:
+            df_res = pd.DataFrame(metrics_dict.values())
+            res_min = df_res[[k for k in df_res.keys() if "+总收益率%" in k ]].min().min()
+            sl_mean = df_res[[k for k in df_res.keys() if "1+交易胜率%" in k ]].mean().mean()
+            portfolio_metrics_raw["cl_min"] = res_min
+            portfolio_metrics_raw["sl_mean"] = sl_mean
 
 
-        # 计算策略间平均相关性
-        if len(jz_columns) > 1:
-            # 取上三角矩阵（不含对角线）的平均值
-            correlation_matrix = combined_jz[jz_columns].pct_change().corr()
-            mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
-            avg_correlation = correlation_matrix.where(mask).stack().mean()
-            correlation_matrix = combined_pos[jz_columns].pct_change().corr()
-            mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
-            avg_pos_correlation = correlation_matrix.where(mask).stack().mean()
-        else:
-            avg_correlation = 1.0
-            avg_pos_correlation = 1.0
-
-        # 转换为与原格式兼容的字典  metrics_from_jz 返回的键是中文，需要转换为英文键
         result = {
                 'total_return': portfolio_metrics_raw.pop('总收益率%', 0.0),
                 'annualized_return': portfolio_metrics_raw.pop('年化收益率%', 0.0),
@@ -897,23 +1017,19 @@ def compute_portfolio_metrics_from_jz(
                 'sortino_ratio': portfolio_metrics_raw.pop('sortino比率', 0.0),
                 'calmar_ratio': portfolio_metrics_raw.pop('calmar比率', 0.0),
                 'annualized_volatility': portfolio_metrics_raw.pop('年化波动率%', 0.0),
-                "评分": portfolio_metrics_raw.pop('评分', 0.0),
-                "per_mmd_max": portfolio_metrics_raw.pop('per_mmd_max', 0.0),
-                "基因多样性": portfolio_metrics_raw.pop('基因多样性', 0.0),
-                'avg_correlation': avg_correlation,
-                'avg_pos_correlation': avg_pos_correlation,
                 }
         result = {**result, **portfolio_metrics_raw, 'stg_names': jz_columns, 'direction': backtest_config['direction_long']}
+
         return result
 
     except Exception as e:
         logger.error(f"计算组合指标失败: {e}")
         logger.error(traceback.format_exc())
         # 返回惩罚值
-        return res00
+        return {}
 
 # ==================== 多目标优化问题 ====================
-def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict):
+def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict,second_opt_config):
     """
     多进程 Worker 函数，负责执行真正的耗时组合计算
     行情/配置由 _init_eval_worker 在 worker 启动时一次性复制到 _EVAL_WORKER_CTX 常驻，
@@ -922,16 +1038,19 @@ def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict)
     mk_data_dict = _EVAL_WORKER_CTX.get("market_df")
     backtest_config = _EVAL_WORKER_CTX.get("backtest_config")
     try:
+
+
+
         portfolio_metrics = compute_portfolio_metrics_from_jz(
             selected_jz_series,
             selected_pos_series,
             mk_data_dict,
             backtest_config,
-            is_plot=False
+            metrics_dict,
+            is_plot=False,
+            second_opt_config=second_opt_config
         )
-        mmdlist = [i for i in pd.DataFrame(metrics_dict).index if '1+最大回撤%' in i]
-        mmd_max = pd.DataFrame(metrics_dict).loc[mmdlist].max().max()
-        portfolio_metrics['per_mmd_max'] = mmd_max
+
 
         return True, portfolio_metrics
     except Exception as e:
@@ -939,200 +1058,6 @@ def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict)
         return None, None
 
 
-class StrategyPortfolioProblem(Problem):
-    """
-    策略组合优化问题
-
-    从N个策略中选择X个策略的组合，根据配置优化组合的各项指标
-    """
-
-    def __init__(
-        self,
-        jz_data_dict: Dict[str, pd.Series],  # {策略名称: 净值序列}
-        backtest_config: Dict,
-        objectives_config: List[Dict],
-        n_select: int = 10,
-        pos_data_dict: Dict[str, pd.Series] = None,  # {策略名称: 持仓序列}
-        mk_data_dict: Dict[str, pd.Series] = None,
-        metrics_data_dict: Dict[str, Dict] = None,   # {策略名称: 指标字典}
-        save_dir_path: str = None,
-        debug_plot: Dict = None,   # 调试绘图配置（原脚本全局变量 ENABLE_REALTIME_PLOTTING / PLOT_EVERY_N_EVALUATIONS）
-        eval_pool =None
-
-    ):
-
-        self.jz_data_dict = jz_data_dict
-        self.mk_data_dict = mk_data_dict
-        self.backtest_config = backtest_config
-        self.objectives_config = objectives_config
-        self.n_select = n_select
-        self.n_strategies = len(jz_data_dict)
-        self.strategy_names = list(jz_data_dict.keys())
-        self.pos_data_dict = pos_data_dict or {}
-        self.metrics_data_dict = metrics_data_dict or {}
-        self.total_return_val = 0.1
-        self.save_raw_path = os.path.join(save_dir_path, "raw_results.csv")
-        self.debug_plot = debug_plot or {'enable_realtime_plotting': False, 'plot_every_n_evaluations': 10}
-        self.eval_pool = eval_pool  # 【修复2026-08-31】原硬编码 None：run_portfolio_optimization 传入的池被丢弃，并行从未生效
-        self.evaluation_cache = {}    # 【V320】单品种评估并行池（None=串行，与V310行为一致）
-        self.cache_misses = 0
-        self.cache_hits = 0
-        self.n_gen = 0
-        # 决策变量：每个策略是否被选中（二进制）
-        n_var = self.n_strategies
-        n_obj = len(objectives_config)  # 根据配置动态确定目标数量
-        n_constr = 1  # 1个约束：选择数量约束
-        xl = np.zeros(n_var)
-        xu = np.ones(n_var)
-
-        super().__init__(n_var=n_var, n_obj=n_obj, n_constr=n_constr, xl=xl, xu=xu)
-
-        logger.info(f"优化问题初始化: {n_var}个候选策略，选择{n_select}个，{n_obj}个优化目标")
-        logger.info(f"优化目标配置:")
-        for i, obj in enumerate(objectives_config):
-            direction_str = "最大化" if obj['direction'] < 0 else "最小化"
-            logger.info(f"  目标{i+1}: {obj['name']} ({direction_str}, 权重={obj.get('weight', 1.0)})")
-
-
-    def _evaluate(self, X, out, *args, **kwargs):
-        """评估目标函数 - 支持缓存与多进程并行计算"""
-        n_samples = X.shape[0]
-        n_obj = len(self.objectives_config)
-        F = np.zeros((n_samples, n_obj))
-        G = np.zeros((n_samples, 1))
-
-        result_all = []
-        direction_map = {"max": -1, "min": 1}
-        self.n_gen += 1
-
-        # ---- 阶段1：解码、约束检查与缓存查找 ----
-        rows_of_key = {}  # strategy_key -> 行号列表
-        need_eval = []  # [(strategy_key, selected_indices, selected_jz_series, selected_pos_series)]
-
-        for i in range(n_samples):
-            x = X[i, :]
-            selected_indices = np.where(x > 0.5)[0]
-
-            # 约束计算：选择数量必须严格等于 n_select
-            G[i, 0] = abs(len(selected_indices) - self.n_select)
-
-            # 约束不满足，直接设为无穷大/惩罚值，跳过后续处理
-            if G[i, 0] > 0 or len(selected_indices) < 2:
-                penalty_value = 999.0
-                F[i, :] = [penalty_value if obj.get('direction', 1) > 0 else -penalty_value
-                           for obj in self.objectives_config]
-                continue
-
-            # 生成策略唯一键 (使用排序后的索引组合作为 Key)
-            strategy_key = tuple(sorted(selected_indices.tolist()))
-            rows_of_key.setdefault(strategy_key, []).append(i)
-
-            # 从缓存查找（同代重复 key 仅首个提取去评估）
-            first_seen = len(rows_of_key[strategy_key]) == 1
-            if strategy_key in self.evaluation_cache or not first_seen:
-                self.cache_hits += 1
-            else:
-                # 提取该策略组合所需的数据对象
-                selected_metrics_data_dict = {self.strategy_names[idx]: self.metrics_data_dict[self.strategy_names[idx]] for idx in selected_indices}
-                selected_jz_series = {self.strategy_names[idx]: self.jz_data_dict[self.strategy_names[idx]] for idx in selected_indices}
-                selected_pos_series = ({self.strategy_names[idx]: self.pos_data_dict[self.strategy_names[idx]] for idx in selected_indices}
-                                       if self.pos_data_dict else None)
-
-                need_eval.append((strategy_key, selected_jz_series, selected_pos_series,selected_metrics_data_dict))
-
-        # ---- 阶段2：未命中 Cache 的个体批量评估（并行池 或 串行） ----
-        metrics_by_key = {}
-        if need_eval:
-            if getattr(self, 'eval_pool', None) is not None:
-                async_results = [self.eval_pool.apply_async(_eval_portfolio_worker,args=(jz_s, pos_s,metrics_dict) )
-                    for strategy_key, jz_s, pos_s,metrics_dict in need_eval]
-
-                for need_ret, ar in zip(need_eval, async_results):
-                    strategy_key = need_ret[0]
-                    try:
-                        ret_key, portfolio_metrics = ar.get()
-                    except Exception as e:
-                        logger.error(f"组合评估 worker 异常 {strategy_key}: {e}")
-                        metrics_by_key[strategy_key] = None
-                        continue
-
-                    if portfolio_metrics is None:
-                        metrics_by_key[strategy_key] = None
-                        continue
-
-                    self.evaluation_cache[strategy_key] = portfolio_metrics
-                    self.cache_misses += 1
-                    metrics_by_key[strategy_key] = portfolio_metrics
-
-                    if portfolio_metrics.get('total_return', 0) > self.total_return_val:
-                        result_all.append(portfolio_metrics)
-            else:
-                # 【串行模式】
-                for strategy_key, jz_s, pos_s,metrics_dict in need_eval:
-                    try:
-                        mmdlist = [i for i in pd.DataFrame(metrics_dict).index if '1+最大回撤%' in i]
-                        mmd_max = pd.DataFrame(metrics_dict).loc[mmdlist].max().max()
-
-                        portfolio_metrics = compute_portfolio_metrics_from_jz(
-                            jz_s,
-                            pos_s,
-                            self.mk_data_dict,
-                            self.backtest_config,
-                            is_plot=False
-                        )
-                        portfolio_metrics['per_mmd_max'] = mmd_max
-                        self.evaluation_cache[strategy_key] = portfolio_metrics
-                        self.cache_misses += 1
-                        metrics_by_key[strategy_key] = portfolio_metrics
-
-                        if portfolio_metrics.get('total_return', 0) > self.total_return_val:
-                            result_all.append(portfolio_metrics)
-
-                    except Exception as e:
-                        errstr = traceback.format_exc()
-                        logger.warning(f"组合评估失败 {strategy_key}: {e}\n{errstr}")
-                        metrics_by_key[strategy_key] = None
-
-        # ---- 阶段3：回填 F 矩阵 ----
-        for strategy_key, rows in rows_of_key.items():
-            metrics = self.evaluation_cache.get(strategy_key)
-            if metrics is None:
-                metrics = metrics_by_key.get(strategy_key)
-
-            # 评估失败则填充惩罚值
-            if metrics is None:
-                penalty_value = 999.0
-                for i in rows:
-                    F[i, :] = [penalty_value if obj.get('direction', 1) > 0 else -penalty_value
-                               for obj in self.objectives_config]
-                continue
-
-            # 正常填入指标
-            for obj_idx, obj_config in enumerate(self.objectives_config):
-                metric_name = obj_config['name']
-                weight = obj_config.get('weight', 1.0)
-
-                # 获取方向配置（适配 'direction' 或 'optimize' 参数名）
-                if 'direction' in obj_config:
-                    direction = obj_config['direction']
-                elif 'optimize' in obj_config:
-                    direction = direction_map[obj_config['optimize']]
-                else:
-                    direction = 1
-
-                value = metrics.get(metric_name, 0)
-                for i in rows:
-                    F[i, obj_idx] = value * direction * weight
-
-        # 保存计算成功的原始指标
-        if result_all:
-            res_df_all = pd.DataFrame(result_all)
-            res_df_all.to_csv(self.save_raw_path, index=False, mode='a', header=not os.path.exists(self.save_raw_path))
-            if self.n_gen % 20 == 0:
-                logger.info(f"保存了 {len(result_all)} 行原始指标数据{self.save_raw_path}")
-
-        out["F"] = F
-        out["G"] = G
 # ==================== 主优化流程 ====================
 _EVAL_WORKER_CTX = {}   # 每个worker进程内的常驻数据：market_df/precomputed_data/backtest_config
 
@@ -1145,10 +1070,12 @@ def _init_eval_worker(market_df, precomputed_data, backtest_config):
         "precomputed_data": precomputed_data,
         "backtest_config": backtest_config,
     }
+
 def run_portfolio_optimization(
     jz_data_dict: Dict[str, pd.Series],
     backtest_config: Dict,
     objectives_config: List[Dict],
+        save_cfg : List[str],
     optimization_config: Dict,
     n_select: int = 10,
     output_dir: str = None,
@@ -1223,16 +1150,14 @@ def run_portfolio_optimization(
                             termination,
                             verbose=True
                         )
+            logger.info("优化完成!")
+            logger.info(f"找到 {len(res.X)} 个Pareto最优解")
         finally:
             # 评估结束立即回收进程池（主流程多品种×多config循环跑，旧池不关进程数会滚雪球）
             if eval_pool is not None:
                 eval_pool.close()
                 eval_pool.join()
                 logger.info("评估进程池已关闭回收")
-
-        logger.info("优化完成!")
-        logger.info(f"找到 {len(res.X)} 个Pareto最优解")
-
 
     if output_dir:
         raw_results_path = problem.save_raw_path
@@ -1247,31 +1172,49 @@ def run_portfolio_optimization(
                 if len(df_all_results) > 0:
                     logger.info(f"共读取到 {len(df_all_results)} 条评估记录")
                     df_valid0 = []
-                    for v in objectives_config:
-                        name0 = v['name']
-                        des = True if v['direction'] == -1 else False
+                    # for v in objectives_config[:-2]:
+                    #     name0 = v['name']
+                    #     des = True if v['direction'] == -1 else False
+                    #     df_all_results.sort_values(by=name0, ascending=des, inplace=True)
+                    #     df_all_results['name'] = name0
+                    #     cols = ['name'] + [k for k in df_all_results.keys() if k not in ['name']]
+                    #
+                    #     df0 = df_all_results[cols].tail(2).copy()
+                    #     df_valid0.append(df0)
+                    for ix,v in enumerate(save_cfg):
+                        name0 = v
+                        des = True
                         df_all_results.sort_values(by=name0, ascending=des, inplace=True)
-                        df0 = df_all_results.tail(2).copy()
+                        df_all_results['name'] = name0
+                        df_all_results['group'] = "G{:02d}".format(ix + 1)
+                        cols = ['name'] + [k for k in df_all_results.keys() if k not in ['name']]
+
+                        df0 = df_all_results[cols].tail(1).copy()
                         df_valid0.append(df0)
 
                     df_valid = pd.concat(df_valid0, ignore_index=True)
 
                     if len(df_valid) > 0:
+                        df_valid = df_valid.drop_duplicates('total_return', keep='last')
                         top_5_results_path = os.path.join(SAVE_PATH, f'top_results.csv')
                         df_valid.to_csv(top_5_results_path, index=False, encoding='utf-8-sig')
                         logger.info(f" \n{df_valid}")
                         logger.info(f"✓ Top5结果已保存至: {top_5_results_path}")
 
-
                     else:
                         logger.warning("未找到有效的评估结果")
+
                 else:
                     logger.warning("原始结果文件为空")
+
+                return df_all_results,df_valid
 
             except Exception as e:
                 logger.error(f"处理原始结果文件时出错: {e}")
                 logger.error(traceback.format_exc())
-            return df_all_results,df_valid
+                return pd.DataFrame(), pd.DataFrame()
+
+
         else:
             logger.warning("原始结果文件不存在:{}".format(raw_results_path))
             return pd.DataFrame(),pd.DataFrame()
@@ -1279,6 +1222,8 @@ def run_portfolio_optimization(
         raise Exception(' 优化结果未保存，无法返回')
 
     return pd.DataFrame(),pd.DataFrame()
+
+
 
 
 def run_test(
@@ -1315,6 +1260,7 @@ def run_test(
                                 selected_pos_series,
                                 mk_data_dict,
                                 backtest_config,
+            {},
                                 is_plot,
                                 second_opt_config,
                             )
@@ -1355,6 +1301,9 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
     # 创建输出目录
     output_dir = config["output_dir"]
     pp = config["look_in_dir"]
+
+    m_list = config["m_list"]
+
     freq = config["frequency"]
     choose_n = config["choose_n"]
     label_save = config["objectives_config"][0].get('name')
@@ -1414,7 +1363,6 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
     # 4. 使用 run_strategy_single 批量回测所有策略
     logger.info("开始批量回测策略...")
-
     try:
 
         (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_strategy_single(
@@ -1424,11 +1372,12 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
                                         market_data_paths=config["mk_data_paths"],
                                         decoded_params=strategy_names,
                                         stg_name_list_cfg=strategy_config,
-                                        backtest_config=backtest_cfg
+                                        backtest_config=backtest_cfg,
+                                        m_list=m_list
                                     )
         logger.info(f"批量回测完成，成功回测 {len(all_stg_names)} 个策略")
-
         all_metrics_dict = {v['策略名称']: v for v in all_metrics}
+
     except Exception as e:
         logger.error(f"批量回测失败: {e}")
         logger.error(traceback.format_exc())
@@ -1479,6 +1428,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
                     pos_data_dict=pos_data_dict,
                     backtest_config=backtest_cfg,
                     objectives_config=config["objectives_config"],
+                    save_cfg = config["save_cols"],
                     optimization_config=config["optimization_config"],
                     n_select=max(2, actual_choose_n),
                     output_dir=output_dir,
@@ -1489,7 +1439,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
                     num_processes=config.get("num_processes"),
                 )
 
-        def parse_to_g_df(df, inv0,  coin_name, direction):
+        def parse_to_g_df(df, inv0,  coin_name, direction,metrics_dict={}):
             import ast
 
             ACCOUNT_ID = "acc-003"  # account_id 固定占位值（另有用途）
@@ -1508,8 +1458,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
             for i, combo in df.iterrows():
                 group = GROUP_FMT.format(i + 1)
                 stg_list = ast.literal_eval(combo["stg_names"])
-                metrics = {c: combo[c] for c in metric_cols}
-
+                metrics_dict0 = {c: combo[c] for c in metric_cols}
                 for stg in stg_list:
                     rows.append({
                         "account_id": ACCOUNT_ID,
@@ -1520,7 +1469,8 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
                         "cl_name": stg,
                         "cl_canshu": CL_CANSHU,
                         "is_run": IS_RUN,
-                        **metrics,
+                        **metrics_dict[stg],
+                        **metrics_dict0
                     })
 
             out = pd.DataFrame(rows)
@@ -1530,7 +1480,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         if df_valid.empty:
             return
 
-        out_df = parse_to_g_df(df_valid, freq, code_id, direction)
+        out_df = parse_to_g_df(df_valid, freq, code_id, direction, metrics_dict=metrics_data_dict)
         out_df_path = os.path.join(SAVE_PATH, f'实盘参数_group_results.csv')
         out_df.to_csv(out_df_path, index=False, encoding='utf-8-sig')
         logger.info("优化完成!")
@@ -1548,13 +1498,14 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
             # 获取策略净值序列
             selected_jz_series = {name: jz_data_dict[name] for name in selected_names}
             selected_pos_series = {name: pos_data_dict[name] for name in selected_names} if pos_data_dict else {}
-
+            metrics_dict = {name: metrics_data_dict[name] for name in selected_names} if metrics_data_dict else {}
             # 计算组合指标
             portfolio_metrics = compute_portfolio_metrics_from_jz(
                                             selected_jz_series,
                                             selected_pos_series,
                                             mk_data_dict,
                                             backtest_config,
+                                            metrics_dict,
                                             is_plot=True,
                                             second_opt_config=second_opt_config,
                                         )
@@ -1635,7 +1586,6 @@ def maintest(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
     try:
 
-
         (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_strategy_single(
             code_id=code_id,
             start=start_date,
@@ -1648,6 +1598,7 @@ def maintest(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         logger.info(f"批量回测完成，成功回测 {len(all_stg_names)} 个策略")
         all_metrics_dict = {v['策略名称']: v for v in all_metrics}
         print(pd.DataFrame(all_metrics))
+
     except Exception as e:
         logger.error(f"批量回测失败: {e}")
         logger.error(traceback.format_exc())
@@ -1749,6 +1700,11 @@ def run_main(config: dict):
                 maintest(config, code_id, direction)
 
 if __name__ == "__main__":
+    code_ids = [
+        "GCmain", "SImain", "CLmain", "HGmain",
+        "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+        "ESmain", "NQmain",
+    ][:1]
     
     if 1:
         frequency = "15min"
@@ -1758,70 +1714,83 @@ if __name__ == "__main__":
             "jz_mode": "d",  # 净值模式
             "resample_rule": "1MS",  # 重采样规则
             "direction_long": False,  # 运行时自动检测/按 direction 覆盖
-            "start_date": datetime(2026, 7, 15 ,0,0,0),
-            "end_date": datetime(2026, 9, 1,0,0,0),
+            "start_date": datetime(2026, 1, 1 ,0,0,0),
+            "end_date": datetime(2026, 9, 24,0,0,0),
         }
+        r_dir = r'cal_func.'
+        # m_list= [f"{r_dir}filter_pool1", f"{r_dir}entry_pool1",  f"{r_dir}exit_pool_2"]
+        # m_list= [f"{r_dir}filter_pool_diy_kdj", f"{r_dir}entry_pool1", f"{r_dir}exit_pool_2"]
+        m_list = [f"{r_dir}filter_pool_diy_all", f"{r_dir}entry_pool1", f"{r_dir}exit_pool_2"]
+        m_list = [f"cal_func.filter_pool_trend_l", f"cal_func.entry_pool1", f"cal_func.exit_pool_2"]
 
-        # config = {
-        #
-        #     # ==================== 回测配置 ====================
-        #     "backtest_config": backtest_config,
-        #     # ==================== 基础配置 ====================
-        #     "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
-        #     "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
-        #     "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
-        #
-        #     "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
-        #     "frequency":frequency,          # K线周期
-        #
-        #     "choose_n": 5,
-        #     "num_processes": 19,
-        #     # ==================== 优化配置 ====================
-        #     "optimization_config": {
-        #         "population_size": 81,  # 种群大小
-        #         "n_generations": 80,  # 迭代代数
-        #         "crossover_prob": 0.6,  # 交叉概率
-        #         "mutation_prob": 0.4,  # 变异概率
-        #     },
-        #
-        #     # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
-        #     "objectives_config": [
-        #         {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-        #         {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-        #         {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
-        #         {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
-        #     ],
-        #
-        #
-        #     # 本次运行的品种 × 方向
-        #     "code_ids": [
-        #                     "GCmain", "SImain", "CLmain", "HGmain",
-        #                  "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
-        #                  "ESmain", "NQmain",
-        #                 ][-2:],
-        #     "directions": ["long", "short"][:],
-        #
-        #     "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
-        #     "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
-        #     # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
-        #     "second_opt_config": {
-        #         "func_name": "second_opt_qt_updn",
-        #         "opt_lable": "second_opt_qt_updn",
-        #         "N1": 150,
-        #         "param_grid": [[0.1, 0.2]],
-        #         "fees_new": 0.0006,            # 二次信号(new_jz)回测费率
-        #         "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
-        #     },
-        #     # 调试/可视化开关
-        #     "debug_plot": {
-        #         "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
-        #         "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
-        #     },
-        #     "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
-        #     "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
-        # }
-        # run_main(config)
-        # exit()
+        config = {
+            "m_list" : m_list,
+            # ==================== 回测配置 ====================
+            "backtest_config": backtest_config,
+            # ==================== 基础配置 ====================
+            "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "frequency":frequency,          # K线周期
+
+            "choose_n": 10,
+            "num_processes": 15, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
+            # ==================== 优化配置 ====================
+            "optimization_config": {
+                "population_size": 100,  # 种群大小
+                "n_generations": 100,  # 迭代代数
+                "crossover_prob": 0.6,  # 交叉概率
+                "mutation_prob": 0.4,  # 变异概率
+            },
+
+            "objectives_config": [
+                {'name': 'per_cm', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': '26-09-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+            ],
+
+            # 本次运行的品种 × 方向
+            "code_ids": code_ids[:],
+            "directions": ["long", "short"][:],
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio',
+                          'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                          'bar胜率%', '26-09-01+总收益率%', '26-08-01+总收益率%',"avg_correlation", "avg_pos_correlation"
+
+                          ],
+
+            # "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-指标+止损-all-V330-20260901-all-8bp-927-trend",
+            # "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-指标+止损-all-V330-20260901-all-8bp-9-30-old",
+            # "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-指标+止损-all-V330-20260901-all-8bp-9-30-new",
+            # "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化-15min-指标+止损-all-V330-20260901-all-8bp-9-30-new",
+
+            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-_trend_indicator_0+止损-8bp-test",
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化-15min-_trend_indicator_0-8bp-test",
+            # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+            "second_opt_config": {
+                "func_name": "second_opt_num_updn",
+                "opt_lable": "second_opt_num_updn",
+                "N1": 200,
+                "param_grid": [[0.1, 0.2]],
+                "fees_new": 0.0008,            # 二次信号(new_jz)回测费率
+                "fees_raw": 0.0008,            # 原始组合持仓(jz_raw)回测费率
+            },
+            # 调试/可视化开关
+            "debug_plot": {
+                "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+            },
+            "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+            "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+        }
+        run_main(config)
+
+
+        exit()
 
         config = {
 
@@ -1836,15 +1805,19 @@ if __name__ == "__main__":
             "frequency":frequency,          # K线周期
 
             "choose_n": 10,
-            "num_processes": 19,
-            # ==================== 优化配置 ====================
+            "num_processes": 20,
             "optimization_config": {
                 "population_size": 101,  # 种群大小
                 "n_generations": 80,  # 迭代代数
                 "crossover_prob": 0.6,  # 交叉概率
                 "mutation_prob": 0.4,  # 变异概率
             },
-
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                          'bar胜率%', '26-06-01+总收益率%',
+                          '26-07-01+总收益率%', '26-08-01+总收益率%',
+                          # '基因多样性', 'avg_correlation', 'avg_pos_correlation', 'mean_corr_pos', 'mean_corr_jz',
+                          # 'per_mmd_max', 'max_drawdown', 'annualized_volatility','日波动率%','26-06-01+最大回撤%', '26-07-01+最大回撤%', '26-08-01+最大回撤%',
+                          ],
             "objectives_config": [
                 {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
                 {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
@@ -1855,7 +1828,7 @@ if __name__ == "__main__":
                             "GCmain", "SImain", "CLmain", "HGmain",
                          "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
                          "ESmain", "NQmain",
-                        ][-2:],
+                        ][:],
             "directions": ["long", "short"][:],
 
             "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
@@ -1865,8 +1838,8 @@ if __name__ == "__main__":
                 "opt_lable": "second_opt_qt_updn",
                 "N1": 150,
                 "param_grid": [[0.1, 0.2]],
-                "fees_new": 0.0006,            # 二次信号(new_jz)回测费率
-                "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+                "fees_new": 0.0005,
+                "fees_raw": 0.0005,
             },
 
             # 调试/可视化开关
@@ -1878,6 +1851,7 @@ if __name__ == "__main__":
             "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
         }
         run_main(config)
+
         if 0:
             config = {
 
@@ -2080,10 +2054,424 @@ if __name__ == "__main__":
                 "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
             }
             run_main(config)
-    
+
+    if 0:
+        frequency = "15min"
+        backtest_config = {
+            "transaction_cost": 0.0005,  # 单边交易成本
+            "rf": 0.00,  # 无风险利率
+            "jz_mode": "d",  # 净值模式
+            "resample_rule": "1MS",  # 重采样规则
+            "direction_long": False,  # 运行时自动检测/按 direction 覆盖
+            "start_date": datetime(2026, 1, 1 ,0,0,0),
+            "end_date": datetime(2026, 9, 14,0,0,0),
+        }
+
+        config = {
+
+            # ==================== 回测配置 ====================
+            "backtest_config": backtest_config,
+            # ==================== 基础配置 ====================
+            "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "frequency":frequency,          # K线周期
+
+            "choose_n": 7,
+            "num_processes": 0,
+            # ==================== 优化配置 ====================
+            "optimization_config": {
+                "population_size": 100,  # 种群大小
+                "n_generations": 200,  # 迭代代数
+                "crossover_prob": 0.6,  # 交叉概率
+                "mutation_prob": 0.4,  # 变异概率
+            },
+
+            "objectives_config": [
+                {'name': 'per_cm', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+            ],
+
+            # 本次运行的品种 × 方向
+            "code_ids": code_ids[:],
+            "directions": ["long", "short"][:],
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                          'bar胜率%', '26-06-01+总收益率%','26-07-01+总收益率%', '26-08-01+总收益率%',
+
+                          ],
+            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+            # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+            "second_opt_config": {
+                "func_name": "second_opt_num_updn",
+                "opt_lable": "second_opt_num_updn",
+                "N1": 200,
+                "param_grid": [[0.1, 0.2]],
+                "fees_new": 0.0005,            # 二次信号(new_jz)回测费率
+                "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+            },
+            # 调试/可视化开关
+            "debug_plot": {
+                "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+            },
+            "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+            "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+        }
+        run_main(config)
+
+        config = {
+
+            # ==================== 回测配置 ====================
+            "backtest_config": backtest_config,
+            # ==================== 基础配置 ====================
+            "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "frequency":frequency,          # K线周期
+
+            "choose_n": 10,
+            "num_processes": 20,
+            # ==================== 优化配置 ====================
+            "optimization_config": {
+                "population_size": 100,  # 种群大小
+                "n_generations": 200,  # 迭代代数
+                "crossover_prob": 0.6,  # 交叉概率
+                "mutation_prob": 0.4,  # 变异概率
+            },
+
+            # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
+            "objectives_config": [
+                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': 'per_cm', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+            ],
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                          'bar胜率%', '26-06-01+总收益率%',
+                          '26-07-01+总收益率%', '26-08-01+总收益率%',
+                          # '基因多样性', 'avg_correlation', 'avg_pos_correlation', 'mean_corr_pos', 'mean_corr_jz',
+                          # 'per_mmd_max', 'max_drawdown', 'annualized_volatility','日波动率%','26-06-01+最大回撤%', '26-07-01+最大回撤%', '26-08-01+最大回撤%',
+                          ],
+            # 本次运行的品种 × 方向
+            "code_ids": [
+                            "CLmain", "HGmain", "GCmain", "SImain",
+                         "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                         "ESmain", "NQmain",
+                        ][:],
+            "directions": ["long", "short"][:],
+
+            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+            # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+            "second_opt_config": {
+                "func_name": "second_opt_qt_updn",
+                "opt_lable": "second_opt_qt_updn",
+                "N1": 200,
+                "param_grid": [[0.1, 0.2]],
+                "fees_new": 0.0005,            # 二次信号(new_jz)回测费率
+                "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+            },
+            # 调试/可视化开关
+            "debug_plot": {
+                "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+            },
+            "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+            "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+        }
+        # run_main(config)
+        exit()
+
+        config = {
+
+            # ==================== 回测配置 ====================
+            "backtest_config": backtest_config,
+            # ==================== 基础配置 ====================
+            "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "frequency":frequency,          # K线周期
+
+            "choose_n": 10,
+            "num_processes": 20,
+            "optimization_config": {
+                "population_size": 101,  # 种群大小
+                "n_generations": 80,  # 迭代代数
+                "crossover_prob": 0.6,  # 交叉概率
+                "mutation_prob": 0.4,  # 变异概率
+            },
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                          'bar胜率%', '26-06-01+总收益率%',
+                          '26-07-01+总收益率%', '26-08-01+总收益率%',
+                          # '基因多样性', 'avg_correlation', 'avg_pos_correlation', 'mean_corr_pos', 'mean_corr_jz',
+                          # 'per_mmd_max', 'max_drawdown', 'annualized_volatility','日波动率%','26-06-01+最大回撤%', '26-07-01+最大回撤%', '26-08-01+最大回撤%',
+                          ],
+            "objectives_config": [
+                {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+            ],
+            "code_ids": [
+                            "GCmain", "SImain", "CLmain", "HGmain",
+                         "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                         "ESmain", "NQmain",
+                        ][:],
+            "directions": ["long", "short"][:],
+
+            "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+            "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+            "second_opt_config": {
+                "func_name": "second_opt_qt_updn",
+                "opt_lable": "second_opt_qt_updn",
+                "N1": 150,
+                "param_grid": [[0.1, 0.2]],
+                "fees_new": 0.0005,
+                "fees_raw": 0.0005,
+            },
+
+            # 调试/可视化开关
+            "debug_plot": {
+                "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+            },
+            "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+            "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+        }
+        run_main(config)
+
+        if 0:
+            config = {
+
+                # ==================== 回测配置 ====================
+                "backtest_config": backtest_config,
+                # ==================== 基础配置 ====================
+                "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+                "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+                "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "frequency":frequency,          # K线周期
+
+                "choose_n": 20,
+                "num_processes": 18,
+                # ==================== 优化配置 ====================
+                "optimization_config": {
+                    "population_size": 81,  # 种群大小
+                    "n_generations": 80,  # 迭代代数
+                    "crossover_prob": 0.6,  # 交叉概率
+                    "mutation_prob": 0.4,  # 变异概率
+                },
+
+                # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
+                "objectives_config": [
+                    # {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 最小化最大回撤
+                    # {'name': '基因多样性', 'direction': -1, 'weight': 1.0},       # 评分
+                    # {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
+                    {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
+                    {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                    {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+                ],
+
+
+                # 本次运行的品种 × 方向
+                "code_ids": [
+                                "GCmain", "SImain", "CLmain", "HGmain",
+                             "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                             "ESmain", "NQmain",
+                            ][:],
+                "directions": ["long", "short"][:],
+
+                "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+                "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+
+
+
+
+                # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+                "second_opt_config": {
+                    "func_name": "second_opt_qt_updn",
+                    "opt_lable": "second_opt_qt_updn",
+                    "N1": 150,
+                    "param_grid": [[0.1, 0.2]],
+                    "fees_new": 0.0006,            # 二次信号(new_jz)回测费率
+                    "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+                },
+
+                # 调试/可视化开关
+                "debug_plot": {
+                    "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                    "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+                },
+                "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+                "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+            }
+            run_main(config)
+            config = {
+                # ==================== 回测配置 ====================
+                "backtest_config": backtest_config,
+                # ==================== 基础配置 ====================
+                "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+                "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+                "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "frequency":frequency,          # K线周期
+
+                "choose_n": 20,
+                "num_processes": 18,
+                # ==================== 优化配置 ====================
+                "optimization_config": {
+                    "population_size": 81,  # 种群大小
+                    "n_generations": 80,  # 迭代代数
+                    "crossover_prob": 0.6,  # 交叉概率
+                    "mutation_prob": 0.4,  # 变异概率
+                },
+
+                # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
+                "objectives_config": [
+                    # {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 最小化最大回撤
+                    # {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
+                    {'name': 'sharpe_ratio', 'direction': -1, 'weight': 1.0},       # 评分
+                    # {'name': '基因多样性', 'direction': -1, 'weight': 1.0},       # 评分
+                    {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                    {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+                ],
+
+                # # 全部品种（生成 mk_data_paths 行情路径模板）
+                # "all_symbols": ["GCmain", "SImain", "CLmain", "HGmain",
+                #                 "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain", "ESmain", "NQmain",
+                #                 "HSImain", "HTImain"],
+                # 本次运行的品种 × 方向
+                "code_ids": [
+                                "GCmain", "SImain", "CLmain", "HGmain",
+                             "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                             "ESmain", "NQmain",
+                            ][:],
+                "directions": ["long", "short"][:],
+
+                "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+                "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+
+                # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+                "second_opt_config": {
+
+                    "func_name": "second_opt_qt_updn",
+                    "opt_lable": "second_opt_qt_updn",
+                    "N1": 150,
+                    "param_grid": [[0.1, 0.2]],
+                    "fees_new": 0.0006,            # 二次信号(new_jz)回测费率
+                    "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+                },
+
+                # 调试/可视化开关
+                "debug_plot": {
+                    "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                    "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+                },
+                "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+                "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+            }
+            run_main(config)
+            config = {
+                # ==================== 回测配置 ====================
+                "backtest_config": backtest_config,
+                # ==================== 基础配置 ====================
+                "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
+                "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
+
+                "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+                "frequency":frequency,          # K线周期
+
+                "choose_n": 20,
+                "num_processes": 18,
+                # ==================== 优化配置 ====================
+                "optimization_config": {
+                    "population_size": 81,  # 种群大小
+                    "n_generations": 80,  # 迭代代数
+                    "crossover_prob": 0.6,  # 交叉概率
+                    "mutation_prob": 0.4,  # 变异概率
+                },
+
+                # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
+                "objectives_config": [
+                    {'name': 'total_return', 'direction': 1, 'weight': 1.0},  # 最小化最大回撤
+                    # {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
+                    # {'name': '基因多样性', 'direction': -1, 'weight': 1.0},       # 评分
+                    {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                    {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+                ],
+
+                # # 全部品种（生成 mk_data_paths 行情路径模板）
+                # "all_symbols": ["GCmain", "SImain", "CLmain", "HGmain",
+                #                 "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain", "ESmain", "NQmain",
+                #                 "HSImain", "HTImain"],
+                # 本次运行的品种 × 方向
+                "code_ids": [
+                                "GCmain", "SImain", "CLmain", "HGmain",
+                                "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                                "ESmain", "NQmain",
+                            ][:],
+                "directions": ["long", "short"][:],
+
+                "look_in_dir": fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-{frequency}-指标+止损-all-V330-20260101增强-优化diy_02",
+                "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
+
+
+
+
+
+                # 二次优化配置（on_second_stg_run is_plot 分支；func_name 可选 second_opt_mean_updn/second_opt_qt_updn/second_opt_std_updn）
+                "second_opt_config": {
+
+                    "func_name": "second_opt_qt_updn",
+                    "opt_lable": "second_opt_qt_updn",
+                    "N1": 150,
+                    "param_grid": [[0.1, 0.2]],
+                    "fees_new": 0.0006,            # 二次信号(new_jz)回测费率
+                    "fees_raw": 0.0005,            # 原始组合持仓(jz_raw)回测费率
+                },
+
+                # 调试/可视化开关
+                "debug_plot": {
+                    "enable_realtime_plotting": False,   # 优化过程中实时查看选中策略净值（默认关闭，避免性能问题）
+                    "plot_every_n_evaluations": 10,      # 每N次评估绘制一次
+                },
+                "enable_visualization": False,           # 结果可视化（净值曲线/Pareto散点/热图/雷达图；原脚本 if False: 关闭）
+                "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
+            }
+            run_main(config)
+
     if 0:
         frequency = "30min"
-
+        backtest_config = {
+            "transaction_cost": 0.0005,  # 单边交易成本
+            "rf": 0.00,  # 无风险利率
+            "jz_mode": "d",  # 净值模式
+            "resample_rule": "1MS",  # 重采样规则
+            "direction_long": False,  # 运行时自动检测/按 direction 覆盖
+            "start_date": datetime(2026, 6, 1),
+            "end_date": datetime(2026, 9, 14),
+        }
+        code_list =  [
+                         "GCmain", "SImain", "CLmain", "HGmain",
+                         "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
+                         "ESmain", "NQmain",
+                        ][:]
         # config = {
         #     # ==================== 基础配置 ====================
         #     "use_mode": "recheck",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
@@ -2243,27 +2631,33 @@ if __name__ == "__main__":
             "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
             "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
 
-            "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
+            "use_mode": "optimize",        # 'optimize'
             "frequency":frequency,          # K线周期
 
-            "choose_n": 20,
+            "choose_n": 7,
             "num_processes": 20,
             # ==================== 优化配置 ====================
             "optimization_config": {
-                "population_size": 75,  # 种群大小
-                "n_generations": 100,  # 迭代代数
+                "population_size": 100,  # 种群大小
+                "n_generations": 200,  # 迭代代数
                 "crossover_prob": 0.6,  # 交叉概率
                 "mutation_prob": 0.4,  # 变异概率
             },
-
+            'save_cols': ['total_return', 'annualized_return', 'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                                                                                                                                                                      'bar胜率%', '26-06-01+总收益率%',
+                          '26-07-01+总收益率%', '26-08-01+总收益率%',
+                          # '基因多样性', 'avg_correlation', 'avg_pos_correlation', 'mean_corr_pos', 'mean_corr_jz',
+                          # 'per_mmd_max', 'max_drawdown', 'annualized_volatility','日波动率%','26-06-01+最大回撤%', '26-07-01+最大回撤%', '26-08-01+最大回撤%',
+                          ],
             # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
             "objectives_config": [
-                # {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 最小化最大回撤
-                # {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'sharpe_ratio', 'direction': -1, 'weight': 1.0},       # 评分
-                # {'name': '基因多样性', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 2.0},  # 最小化净值相关性
-                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 2.0},  # 评分
+                {'name': '基因多样性', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': 'cl_min', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'sl_mean', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': 'mean_corr_jz', 'direction': 1, 'weight': 2.0},  # 最小化净值相关性
+                {'name': 'mean_corr_pos', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
             ],
 
             # # 全部品种（生成 mk_data_paths 行情路径模板）
@@ -2271,26 +2665,13 @@ if __name__ == "__main__":
             #                 "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain", "ESmain", "NQmain",
             #                 "HSImain", "HTImain"],
             # 本次运行的品种 × 方向
-            "code_ids": [
-                            "GCmain", "SImain", "CLmain", "HGmain",
-                         "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
-                         "ESmain", "NQmain",
-                        ][:],
-            "directions": ["long", "short"][:],
-
+            "code_ids": code_list,
+            "directions": [ "short","long"][:],
             "look_in_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-30min-指标+止损-all-V330-20250701增强-优化diy_02",
             "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
 
             # ==================== 回测配置 ====================
-            "backtest_config": {
-                "transaction_cost": 0.0005,   # 单边交易成本
-                "rf": 0.00,                   # 无风险利率
-                "jz_mode": "d",               # 净值模式
-                "resample_rule": "1MS",       # 重采样规则
-                "direction_long": False,       # 运行时自动检测/按 direction 覆盖
-                "start_date": datetime(2025, 7, 1),
-                "end_date": datetime(2026, 8, 25),
-            },
+            "backtest_config": backtest_config,
 
 
 
@@ -2314,6 +2695,7 @@ if __name__ == "__main__":
             "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
         }
         run_main(config)
+        # exit()
 
         config = {
             # ==================== 基础配置 ====================
@@ -2324,26 +2706,29 @@ if __name__ == "__main__":
             "use_mode": "optimize",        # 'optimize' -> main（NSGA-II组合优化+top5） | 'recheck' -> maintest（复检top_5组合）
             "frequency":frequency,          # K线周期
 
-            "choose_n": 5,
+            "choose_n": 10,
             "num_processes": 20,
             # ==================== 优化配置 ====================
             "optimization_config": {
-                "population_size": 75,  # 种群大小
-                "n_generations": 100,  # 迭代代数
-                "crossover_prob": 0.6,  # 交叉概率
-                "mutation_prob": 0.4,  # 变异概率
+                "population_size": 100,
+                "n_generations": 200,
+                "crossover_prob": 0.6,
+                "mutation_prob": 0.4,
             },
-
+            'save_cols':['total_return', 'annualized_return',  'sharpe_ratio', 'sortino_ratio', 'calmar_ratio', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'cl_min', 'sl_mean',
+                        'bar胜率%', '26-06-01+总收益率%', '26-07-01+总收益率%', '26-08-01+总收益率%',
+                        # '基因多样性', 'avg_correlation', 'avg_pos_correlation', 'mean_corr_pos', 'mean_corr_jz',
+                        # 'per_mmd_max', 'max_drawdown', 'annualized_volatility','日波动率%','26-06-01+最大回撤%', '26-07-01+最大回撤%', '26-08-01+最大回撤%',
+                       ],
             # 优化目标（direction: -1最大化 / 1最小化；weight: 权重）
             "objectives_config": [
-                # {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 最小化最大回撤
-                # {'name': '评分', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 2.0},  # 评分
+                {'name': '基因多样性', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': 'cl_min', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': 'sl_mean', 'direction': -1, 'weight': 1.0},  # 评分
                 {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-
-                {'name': '26-08-01+总收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                # {'name': '基因多样性', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 2.0},  # 最小化净值相关性
-                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
+                {'name': 'mean_corr_jz', 'direction': 1, 'weight': 2.0},  # 最小化净值相关性
+                {'name': 'mean_corr_pos', 'direction': 1, 'weight': 2.0},  # 最小化持仓相关性
             ],
 
             # # 全部品种（生成 mk_data_paths 行情路径模板）
@@ -2351,26 +2736,14 @@ if __name__ == "__main__":
             #                 "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain", "ESmain", "NQmain",
             #                 "HSImain", "HTImain"],
             # 本次运行的品种 × 方向
-            "code_ids": [
-                         "GCmain", "SImain", "CLmain", "HGmain",
-                         "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
-                         "ESmain", "NQmain",
-                        ][2:-2],
-            "directions": ["long", "short"][:],
+            "code_ids":code_list,
+            "directions": ["short","long", ][:],
 
             "look_in_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-30min-指标+止损-all-V330-20250701增强-优化diy_02",
             "output_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化diy_02",
 
             # ==================== 回测配置 ====================
-            "backtest_config": {
-                "transaction_cost": 0.0005,   # 单边交易成本
-                "rf": 0.00,                   # 无风险利率
-                "jz_mode": "d",               # 净值模式
-                "resample_rule": "1MS",       # 重采样规则
-                "direction_long": False,       # 运行时自动检测/按 direction 覆盖
-                "start_date": datetime(2025, 7, 1),
-                "end_date": datetime(2026, 8, 25),
-            },
+            "backtest_config": backtest_config,
 
 
 
@@ -2394,6 +2767,7 @@ if __name__ == "__main__":
             "enable_save_results": False,            # 保存 best_solution.json / pareto_solutions.json / 策略列表 / 摘要csv
         }
         run_main(config)
+
     if 0:
         frequency = "60min"
         backtest_config = {

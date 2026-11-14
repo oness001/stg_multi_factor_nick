@@ -78,13 +78,7 @@ if True:
         return _SIGNAL_FUNCTIONS
 
 
-    # r_dir = r'cal_func.cur.'
-    r_dir = r'cal_func.'
-    m_lsit = [f"{r_dir}indicators",f"{r_dir}filter_pool", f"{r_dir}entry_pool", f"{r_dir}exit_pool_2"]
-    _SIGNAL_FUNCTIONS = import_modules(m_lsit)
-    exit_module = sys.modules[f"{r_dir}exit_pool"]
-    EXIT_FUNC_G = _SIGNAL_FUNCTIONS["generate_exit_signal"]
-    CLEAR_EXIT_CACHE = _SIGNAL_FUNCTIONS["clear_exit_cache"]
+
 
 logger.info(f"已构建全局函数字典，共 {len(_SIGNAL_FUNCTIONS)} 个函数")
 def parse_params_to_types(params: List[str]) -> List[Any]:

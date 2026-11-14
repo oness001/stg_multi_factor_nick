@@ -11,8 +11,12 @@ from datetime import datetime
 from importlib import import_module
 
 # 🔥 强制设置matplotlib后端，避免多进程冲突
-os.environ['MPLBACKEND'] = 'Agg'
 
+import matplotlib
+import matplotlib.pyplot as plt
+matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
+matplotlib.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
+matplotlib.use('Agg')
 from loguru import logger
 
 try:

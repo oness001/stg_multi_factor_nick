@@ -108,6 +108,91 @@ def no_signal(market_df: pd.DataFrame) -> np.ndarray:
 def is_true_signal(market_df: pd.DataFrame,N1 = 1) -> np.ndarray:
     return np.array([True] * len(market_df))
 
+# 突破
+    if True:
+        all_params_long_signal['high_tp'] = {'N1': [10, 150, 5]}
+        def high_tp(market_df,N1) -> np.ndarray:
+
+            price = market_df['close']
+            max0 = talib.MAX(price, timeperiod=N1).shift(1)
+            return crossover(price, max0)
+
+        all_params_long_signal['high_tp_shift'] = {'N1': [10, 150, 5],'N2': [10, 50, 5]}
+        def high_tp_shift(market_df,N1,N2=20) -> np.ndarray:
+
+            price = market_df['close']
+            max0 = talib.MAX(price, timeperiod=N1).shift(N2)
+            return crossover(price, max0)
+
+
+        all_params_long_signal['min_dn_tp'] = {'N1': [10, 150, 5]}
+        def min_dn_tp(market_df,N1) -> np.ndarray:
+
+            price = market_df['close']
+            min0 = talib.MIN(price, timeperiod=N1).shift(1)
+            return crossover(price, min0) & (talib.MOM(min0,N1)>=0)
+
+        all_params_long_signal['cci_tp'] = {'N1': [10, 150, 5],'N2': [2, 20, 2]}
+        def cci_tp(market_df,N1,N2) -> np.ndarray:
+            cci0 = talib.CCI(market_df['high'],market_df['low'],market_df['close'], timeperiod=N1)
+            cci0_ma = talib.SMA(cci0.diff(N2),N1)
+            return crossover(cci0, cci0_ma)
+
+        all_params_long_signal['cci_tp_pro'] = {'N1': [10, 150, 5],'N2': [2, 20, 2]}
+        def cci_tp_pro(market_df,N1,N2) -> np.ndarray:
+            cci0 = talib.CCI(market_df['high'],market_df['low'],market_df['close'], timeperiod=N1)
+            cci0_ma = talib.SMA(cci0.diff(N2),N1)
+            cci0 = cci0+cci0.diff(N2)
+            return crossover(cci0, cci0_ma)
+
+
+        all_params_long_signal['min_dn_tp'] = {'N1': [10, 150, 5]}
+        def min_dn_tp(market_df,N1) -> np.ndarray:
+
+            price = market_df['close']
+            min0 = talib.MIN(price, timeperiod=N1).shift(1)
+            return crossover(price, min0) & (talib.MOM(min0,N1)>=0)
+    #突破
+    if True:
+        all_params_short_signal['low_tp'] = {'N1': [10, 150, 5]}
+        def low_tp(market_df,N1) -> np.ndarray:
+
+            price = market_df['close']
+            dn = talib.MIN(price, timeperiod=N1).shift(1)
+            return crossunder(price, dn)
+
+
+        all_params_short_signal['low_tp_shift'] = {'N1': [10, 150, 5],'N2': [10, 150, 5]}
+        def low_tp_shift(market_df,N1, N2= 20) -> np.ndarray:
+
+            price = market_df['close']
+            dn = talib.MIN(price, timeperiod=N1).shift(N2)
+            return crossunder(price, dn)
+
+
+        all_params_short_signal['max_up_tp'] = {'N1': [10, 150, 5]}
+        def max_up_tp(market_df, N1) -> np.ndarray:
+
+            price = market_df['close']
+            min0 = talib.MIN(price, timeperiod=N1).shift(1)
+
+            return crossunder(price, min0) & (talib.MOM(min0, N1) <= 0)
+
+
+        all_params_short_signal['cci_tp_s'] = {'N1': [10, 150, 5], 'N2': [2, 20, 2]}
+        def cci_tp_s(market_df, N1, N2) -> np.ndarray:
+            cci0 = talib.CCI(market_df['high'], market_df['low'], market_df['close'], timeperiod=N1)
+            cci0_ma = talib.SMA(cci0.diff(N2), N1)
+            return crossunder(cci0, cci0_ma)
+
+
+        all_params_short_signal['cci_tp_s_pro'] = {'N1': [10, 150, 5], 'N2': [2, 20, 2]}
+        def cci_tp_s_pro(market_df, N1, N2) -> np.ndarray:
+            cci0 = talib.CCI(market_df['high'], market_df['low'], market_df['close'], timeperiod=N1)
+            cci0_ma = talib.SMA(cci0.diff(N2), N1)
+            cci0 = cci0 + cci0.diff(N2)
+            return crossunder(cci0, cci0_ma)
+
 # 多头趋势入场
 all_params_long_signal = {}
 if True:

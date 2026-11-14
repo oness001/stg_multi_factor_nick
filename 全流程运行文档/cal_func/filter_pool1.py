@@ -13,10 +13,6 @@ from datetime import datetime
 
 from loguru import logger
 
-try:
-    from .indicators import *
-except ImportError:
-    from indicators import *
 
 # 配置日志
 logger.remove()
@@ -937,6 +933,195 @@ if True:
             vwap[mask] = price_vol_ma[mask] / vol_ma[mask]
             return vwap
 
+
+if True:
+    import numpy as np
+    from typing import List
+    import talib
+    from numba import njit
+
+
+    @njit
+    def exit_signal_numba(
+            ignore_new_entry: bool,
+            direction_long: bool,
+            close_array: np.ndarray,
+            entry_signal_shift: np.ndarray,
+            fb_array: np.ndarray,
+            sl_price_array: np.ndarray,
+            tp_price_array: np.ndarray,
+            ts_price_array: np.ndarray,
+            exit_signal_array: np.ndarray
+    ) -> np.ndarray:
+        """
+        close_array: 一维 float64
+        entry_signal_shift: 一维 bool
+        fb_array: 一维 int64
+        sl_price_array: 二维 float64, shape=(len_array, len_sl)
+        tp_price_array: 二维 float64, shape=(len_array, len_tp)
+        ts_price_array: 二维 float64, shape=(len_array, len_ts)
+        exit_signal_array: 一维 bool
+        """
+        # 初始化出场信号 exit_signals 和状态变量
+        len_array = len(close_array)
+        len_ts = ts_price_array.shape[1]
+        exit_signals = np.zeros(len_array, dtype=np.bool_)
+        exit_signals[0] = True  # 初始化第一个时间点的 exit_signals 为 True
+        in_position = False  # 当前持仓
+        entry_idx = -1  # 入场时的 bar 序号
+        current_ts_price = np.zeros(len_ts, dtype=np.float64)
+
+        for i in range(len_array):
+            exited = False
+
+            # ==================== 1. 执行上个 bar 入场 ====================
+            condition1 = ignore_new_entry and not in_position  # 只在无持仓时才更新出场条件
+            condition2 = not ignore_new_entry  # 不论是否持仓，都会根据新的入场信号更新出场条件
+            if entry_signal_shift[i] and (condition1 or condition2):
+                in_position = True
+                entry_idx = i
+                for j in range(len_ts):
+                    current_ts_price[j] = ts_price_array[i, j]
+
+            # ==================== 2. 持仓时检查出场 ====================
+            current_close = close_array[i]
+            if in_position:
+
+                # ------------------ 分支：不同出场类型 ------------------
+                # 预计算的条件，可直接使用
+                if exit_signal_array[i]:  # 当前 bar 满足该条件
+                    exited = True
+
+                # 持仓达到固定周期数后出场
+                if not exited:
+                    for j in range(fb_array.shape[0]):
+                        bars_held = i - entry_idx + 1
+                        if bars_held >= fb_array[j]:
+                            exited = True
+                            break
+
+                # 固定百分比止损
+                if not exited:
+                    for j in range(sl_price_array.shape[1]):
+                        current_sl_price = sl_price_array[i, j]
+                        if (direction_long and current_close <= current_sl_price) or (not direction_long and current_close >= current_sl_price):
+                            exited = True
+                            break
+
+                # 固定百分比止盈
+                if not exited:
+                    for j in range(tp_price_array.shape[1]):
+                        current_tp_price = tp_price_array[i, j]
+                        if (direction_long and current_close >= current_tp_price) or (not direction_long and current_close <= current_tp_price):
+                            exited = True
+                            break
+
+                # 移动止损，基于 ATR
+                if not exited:
+                    for j in range(len_ts):
+                        temp_ts_price = ts_price_array[i, j]
+                        if direction_long:  # 多头移动止损
+                            current_ts_price[j] = max(temp_ts_price, current_ts_price[j])
+                            if current_close <= current_ts_price[j]:
+                                exited = True
+                                break
+                        else:  # 空头移动止损
+                            current_ts_price[j] = min(temp_ts_price, current_ts_price[j])
+                            if current_close >= current_ts_price[j]:
+                                exited = True
+                                break
+
+                if exited:
+                    in_position = False
+                    exit_signals[i] = True
+
+        return exit_signals
+
+
+    def compute_exit_signals(
+            open_arr: np.ndarray,
+            high_arr: np.ndarray,
+            low_arr: np.ndarray,
+            close_arr: np.ndarray,
+            ignore_new_entry: bool,
+            direction_long: bool,
+            entry_signal_arr: np.ndarray,
+            exit_signal_str: List[str],
+            exit_signal_arr: np.ndarray
+    ) -> np.ndarray:
+        """
+        计算出场信号
+
+        参数说明：
+            open_arr:
+            high_arr:
+            low_arr:
+            close_arr:
+            process_orders_on_close: 使用当前 K 线收盘价执行交易，否则使用下一个 K 线的开盘价
+            ignore_new_entry: 当存在持仓时，是否根据新开仓条件更新出场条件
+            direction_long: 是否做多
+            entry_signal_arr: 入场信号（包含过滤） bool 一维数组，True是入场点，False是非入场点（index与market_df一致）
+            exit_signal_str: 内置规则列表，例如 ["fixed_bars^10", "stop_loss^0.02", "trailing_stop^21^2.5"]
+            exit_signal_arr: 一维数组，预计算的出场信号条件组成的数组
+
+        返回：exit_signals，满足任一出场条件时为 True，否则为 False
+        """
+        # 预先计算所需数据，并转换为 np.ndarray 用于 numba 加速
+        entry_signal_shift = np.concatenate(([False], entry_signal_arr[:-1]))
+
+        fb_array = []
+        sl_price_array = []
+        tp_price_array = []
+        ts_price_array = []
+        if False:
+            price = close_arr if process_orders_on_close == True else np.concatenate([open_arr[1:], [close_arr[-1]]])
+        else:
+            price = close_arr
+        for name in exit_signal_str:
+            func_name, *func_params = name.split("^")
+            if func_name == "fixed_bars":
+                fixed_bars = int(func_params[0]) if func_params else 5  # 默认持仓 5 个 bar
+                fb_array.append(fixed_bars)
+            elif func_name == "stop_loss":
+                sl_pct = float(func_params[0]) if func_params else 0.02  # 默认止损 2%
+                sl_price = price * (1 - sl_pct) if direction_long else price * (1 + sl_pct)
+                sl_price_array.append(sl_price)
+            elif func_name == "take_profit":
+                tp_pct = float(func_params[0]) if func_params else 0.05  # 默认止盈 5%
+                tp_price = price * (1 + tp_pct) if direction_long else price * (1 - tp_pct)
+                tp_price_array.append(tp_price)
+            elif func_name == "trailing_stop":
+                atr_length = int(func_params[0]) if len(func_params) > 0 else 21  # 默认 ATR 长度为 21
+                atr_mult = float(func_params[1]) if len(func_params) > 1 else 2.0  # 默认 ATR 乘数为 2.0
+                atr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=atr_length)
+                # 填充 ATR 计算初期的 NaN 值，避免由于 np.nan 导致 numba 加速失败
+                if direction_long:
+                    ts_price = np.where(np.isnan(atr), price * 0.001, price - atr * atr_mult)
+                else:
+                    ts_price = np.where(np.isnan(atr), price * 1000, price + atr * atr_mult)
+                ts_price_array.append(ts_price)
+            else:
+                raise ValueError("不支持的 exit_signal_str 类型")
+        fb_array = np.array(fb_array).astype(np.int64) if fb_array else np.empty(0, dtype=np.int64)
+        sl_price_array = np.stack(sl_price_array, axis=1).astype(np.float64) if sl_price_array else np.empty((len(close_arr), 0), dtype=np.float64)
+        tp_price_array = np.stack(tp_price_array, axis=1).astype(np.float64) if tp_price_array else np.empty((len(close_arr), 0), dtype=np.float64)
+        ts_price_array = np.stack(ts_price_array, axis=1).astype(np.float64) if ts_price_array else np.empty((len(close_arr), 0), dtype=np.float64)
+
+        exit_signals = exit_signal_numba(
+            ignore_new_entry=ignore_new_entry,
+            direction_long=direction_long,
+            close_array=close_arr,
+            entry_signal_shift=entry_signal_shift,
+            fb_array=fb_array,
+            sl_price_array=sl_price_array,
+            tp_price_array=tp_price_array,
+            ts_price_array=ts_price_array,
+            exit_signal_array=exit_signal_arr
+        )
+
+        return exit_signals
+
+
 # 因子工具
 if True:
 
@@ -1296,6 +1481,8 @@ if True:
 
     def no_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([False] * len(market_df))
+    def is_false_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([False] * len(market_df))
 
     def is_true_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([True] * len(market_df))
@@ -1305,12 +1492,729 @@ if True:
 
 # new
 if True:
+
+    # multi_filter_dict_long = {}
+    # multi_filter_dict_short = {}
+    #
+    # multi_filter_dict_long['multi_diy_func_yz_long'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","ma","ema","mom",'aroon','STOCHRSI']} # "rsi","cmo",
+    # def multi_diy_func_yz_long(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     q = N2
+    #     df = df.copy()
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if q >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif q <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             Qn = int(len(mlist) * q) - len(mlist)
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #     # df['yz'] = all_list['yz']
+    #     # df['0.0'] = 0
+    #     # fig ,axs = plt.subplots(2,1,sharex=True)
+    #     # axs[0].plot(df['close'])
+    #     # axs[1].plot(df['yz'])
+    #     # axs[1].plot(df['0.0'])
+    #     # plt.show()
+    #
+    #     return all_list['yz']>0
+    #
+    # multi_filter_dict_long['multi_diy_func_yz_long_q'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","ma","ema","mom",'aroon','STOCHRSI']}# "rsi","cmo",
+    # def multi_diy_func_yz_long_q(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     q = N2
+    #     df = df.copy()
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if q >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif q <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             Qn = int(len(mlist) * q) - len(mlist)
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #
+    #     return all_list['yz']>all_list['yz'].rolling(window=150).quantile(0.4)
+    #
+    #
+    # multi_filter_dict_long['multi_diy_func_yz_long_pro'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","ma","ema","mom",'aroon','STOCHRSI']}# "rsi","cmo",
+    # def multi_diy_func_yz_long_pro(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     df = df.copy()
+    #     Qn = int(len(mlist) * N2) - len(mlist)
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if N2 >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif N2 <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #     return talib.MA(all_list['yz'],10) > 0
+    #
+    # multi_filter_dict_long['multi_diy_func_yz_long_pro2'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s']}# "rsi","cmo",
+    # def multi_diy_func_yz_long_pro2(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     df = df.copy()
+    #     Qn = int(len(mlist) * N2) - len(mlist)
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #         elif cal_func == 'macds':
+    #             _, yz00, _ = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #         elif cal_func == 'macdh':
+    #             _, _, yz00 = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         elif cal_func == 'STOCHRSI_s':
+    #             _,ma1 = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if N2 >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif N2 <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #     return all_list['yz'] > talib.MA(all_list['yz'],10)
+    #
+    #
+    # multi_filter_dict_short['multi_diy_func_yz_short'] = {'N1': [8, 100, 20], 'N2': [0, 1.1, 0.2], 'N3': [8,25, 5], "T3": ["cci", "macd","ma","ema","mom",'aroon','STOCHRSI']}# "rsi","cmo",
+    # def multi_diy_func_yz_short(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     q = N2
+    #     df = df.copy()
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if q >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif q <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             Qn = int(len(mlist) * q) - len(mlist)
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #     return all_list['yz']<0
+    #
+    # multi_filter_dict_short['multi_diy_func_yz_short_q'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","ma","ema","mom",'aroon','STOCHRSI']}# "rsi","cmo",
+    # def multi_diy_func_yz_short_q(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     q = N2
+    #     df = df.copy()
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if q >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif q <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             Qn = int(len(mlist) * q) - len(mlist)
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #
+    #     return all_list['yz']<all_list['yz'].rolling(window=150).quantile(0.6)
+    #
+    #
+    # multi_filter_dict_short['multi_diy_func_yz_short_pro'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","ma","ema","mom",'aroon','STOCHRSI']}# "rsi","cmo",
+    # def multi_diy_func_yz_short_pro(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     q = N2
+    #     df = df.copy()
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if q >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif q <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             Qn = int(len(mlist) * q) - len(mlist)
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #
+    #
+    #     return talib.MA(all_list['yz'],10) < 0
+    #
+    # multi_filter_dict_short['multi_diy_func_yz_short_pro2'] = {'N1': [8, 100, 20], 'N2': [0.0, 1.0, 0.2], 'N3': [8,25, 5], "T3": ["cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s']}# "rsi","cmo",
+    # def multi_diy_func_yz_short_pro2(df, N1=20, N2=0.9, N3 = 8, T3='cci',aim_corr_col='close'):
+    #     mlist = [int(N3*k) for k in [1,1.5,2,2.5,3,4,5,6]]
+    #     cal_func = T3
+    #     df = df.copy()
+    #     Qn = int(len(mlist) * N2) - len(mlist)
+    #
+    #     if 'close' not in df.columns:
+    #         raise ValueError("DataFrame must contain 'close' column")
+    #
+    #     if 'low' not in df.columns:
+    #         df['low'] = df['close'].rolling(3).min()
+    #     if 'high' not in df.columns:
+    #         df['high'] = df['close'].rolling(3).max()
+    #
+    #     all_list = pd.DataFrame(index=df.index)
+    #     corr_col = []
+    #     yz_col = []
+    #
+    #     for m0 in mlist:
+    #         corr_col.append(f'{m0}_corr')
+    #         yz_col.append(f'{m0}')
+    #         if cal_func == 'cci':
+    #             yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+    #         elif cal_func == 'rsi':
+    #             yz00 = talib.RSI(df['close'], m0)-50
+    #         elif cal_func == 'ma':
+    #             yz0 = talib.MA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'ema':
+    #             yz0 = talib.EMA(df['close'], m0)
+    #             yz00 = talib.MOM(yz0, int(m0))
+    #         elif cal_func == 'mom':
+    #             yz00 = talib.MOM(df['close'], m0)
+    #         elif cal_func == 'cmo':
+    #             yz00 = talib.CMO(df['close'], m0)
+    #         elif cal_func == 'aroon':
+    #             yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+    #         elif cal_func == 'macd':
+    #             yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #         elif cal_func == 'macds':
+    #             _, yz00, _ = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #         elif cal_func == 'macdh':
+    #             _, _, yz00 = talib.MACD(df['close'], m0, int(m0 * 1.75), 10)
+    #
+    #         elif cal_func == 'STOCHRSI':
+    #             ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         elif cal_func == 'STOCHRSI_s':
+    #             _,ma1 = talib.STOCHRSI(df['close'], m0, 3, 5)
+    #             yz00 = ma1 - 50
+    #         else:
+    #             yz00 = cal_func(df, m0)
+    #
+    #         all_list[f'{m0}'] = yz00
+    #         all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col],N1)
+    #
+    #     def select_value(x):
+    #         if x.hasnans:
+    #             return np.nan
+    #
+    #         vals = x.values.astype(float)
+    #
+    #         if N2 >= 1:
+    #             pos = np.nanargmax(vals)
+    #         elif N2 <= 0:
+    #             pos = np.nanargmin(vals)
+    #         else:
+    #             sorted_pos = np.argsort(vals)  # 升序
+    #             pos = sorted_pos[Qn]
+    #
+    #         return all_list.loc[x.name, yz_col[pos]]
+    #     all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+    #
+    #     return all_list['yz'] < talib.MA(all_list['yz'],10)
+
+    multi_filter_dict_long = {}
+    multi_filter_dict_short = {}
+
+
+    def multi_diy_func_yz_base0(df, N1=1, N2=5,T3='cci',aim_corr_col='close'):
+        mlist = [int(k) for k in [20,34,54,70,90,110]]
+        cal_func = T3
+        df = df.copy()
+
+        if 'close' not in df.columns:
+            raise ValueError("DataFrame must contain 'close' column")
+        if 'low' not in df.columns:
+            df['low'] = df['close'].rolling(3).min()
+        if 'high' not in df.columns:
+            df['high'] = df['close'].rolling(3).max()
+
+        all_list = pd.DataFrame(index=df.index)
+        corr_col = []
+        yz_col = []
+
+        for m0 in mlist:
+            corr_col.append(f'{m0}_corr')
+            yz_col.append(f'{m0}')
+            if cal_func == 'cci':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+            elif cal_func == 'rsi':
+                yz00 = talib.RSI(df['close'], m0)-50
+            elif cal_func == 'ma':
+                yz0 = talib.MA(df['close'], m0)
+                yz00 = talib.MOM(yz0, int(m0))
+            elif cal_func == 'ema':
+                yz0 = talib.EMA(df['close'], m0)
+                yz00 = talib.MOM(yz0, int(m0))
+            elif cal_func == 'mom':
+                yz00 = talib.MOM(df['close'], m0)
+            elif cal_func == 'cmo':
+                yz00 = talib.CMO(df['close'], m0)
+            elif cal_func == 'aroon':
+                yz00 = talib.AROONOSC(df['low'],df['high'] ,m0)
+            elif cal_func == 'macd':
+                yz00, _, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+            elif cal_func == 'macds':
+                _, yz00, _ = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+            elif cal_func == 'macdh':
+                 _, _,yz00 = talib.MACD(df['close'], m0, int(m0 * 1.5), 10)
+
+            elif cal_func == 'STOCHRSI':
+                ma1, _ = talib.STOCHRSI(df['close'], m0, 3, 5)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHRSI_s':
+                _, ma1 = talib.STOCHRSI(df['close'], m0, 3, 5)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHCCI':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+                ma1, _ = talib.STOCHRSI(yz00, m0, 5, 7)
+                yz00 = ma1 - 50
+            elif cal_func == 'STOCHCCI_s':
+                yz00 = talib.CCI(df['high'], df['low'], df['close'], m0)
+                _,ma1, = talib.STOCHRSI(yz00, m0, 5, 7)
+                yz00 = ma1 - 50
+            else:
+                yz00 = cal_func(df, m0)
+
+            all_list[f'{m0}'] = yz00
+            all_list[f'{m0}_corr'] = talib.CORREL(yz00, df[aim_corr_col].diff(),m0)
+
+        def select_value(x):
+            if x.hasnans:
+                return np.nan
+
+            vals = x.values.astype(float)
+            sorted_pos = np.argsort(vals)  # 升序
+            pos = sorted_pos[N1]
+
+            return all_list.loc[x.name, yz_col[pos]]
+
+        all_list['yz'] = all_list[corr_col].apply(axis=1, func=select_value)
+
+        return all_list['yz']
+
+    multi_filter_dict_long['multi_diy_func_f_long'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]} #
+    def multi_diy_func_f_long(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        return df['yz']>0
+
+    multi_filter_dict_long['multi_diy_func_f_long_q'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_long_q(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yz_q'] = df['yz'].rolling(window=150).quantile(0.4)
+        return df['yz'] > df['yz_q']
+
+    multi_filter_dict_long['multi_diy_func_f_long_pro'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_long_pro(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 10)
+        return df['yzma'] > 0
+
+    multi_filter_dict_long['multi_diy_func_f_long_pro2'] ={'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_long_pro2(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        return df['yz'] > talib.MA(df['yz'],10)
+
+
+    multi_filter_dict_short['multi_diy_func_f_short'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]} #
+    def multi_diy_func_f_short(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        return df['yz'] < 0
+
+    multi_filter_dict_short['multi_diy_func_f_short_q'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_short_q(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yz_q'] = df['yz'].rolling(window=150).quantile(0.4)
+        return df['yz'] <df['yz_q']
+
+    multi_filter_dict_short['multi_diy_func_f_short_pro'] = {'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_short_pro(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 10)
+        return df['yzma'] <0
+
+    multi_filter_dict_short['multi_diy_func_f_short_pro2'] ={'N1': [0, 6, 1],'N2': [20,61,20], "T3": ["rsi","cmo","cci","macd","macds","macdh","ma","ema","mom",'aroon','STOCHRSI','STOCHRSI_s',"STOCHCCI","STOCHCCI_s"]}
+    def multi_diy_func_f_short_pro2(df, N1=1, N2=5,T3='cci'):
+        df['yz'] = multi_diy_func_yz_base0(df, N1, N2, T3, aim_corr_col='close')
+        df['yzma'] = talib.MA(df['yz'], 10)
+        return df['yz'] < df['yzma']
+
+
+
+
+if True:
     # 多头趋势过滤
     all_params_long_filter = {}
     if True:
-        all_params_long_filter['ma_trend_long'] = {'N1': [8, 250, 10], 'N2': [20, 200, 10], "T3": ["SMA", "EMA"]}
-
-
+        all_params_long_filter['ma_trend_long'] = {'N1': [8, 250, 10], 'N2': [20, 100, 10], "T3": ["SMA", "EMA"]}
         def ma_trend_long(market_df, N1, N2, T3):
             price = market_df['close']
             ma1 = MA(price, N1, T3)
@@ -1320,10 +2224,7 @@ if True:
             con = (con1 + con2 + con0)
             return con > 1
 
-
         all_params_long_filter['rsi_trend_long'] = {'N1': [8, 250, 10], 'N2': [20, 100, 10]}
-
-
         def rsi_trend_long(market_df, N1, N2):
             price = market_df['close']
             ma1 = talib.RSI(price, N1)
@@ -1333,10 +2234,19 @@ if True:
             con = (con1 + con2 + con0)
             return con > 1
 
+        all_params_long_filter['rsi_trend_long2'] = {'N1': [8, 250, 10], 'N2': [20, 100, 10]}
+        def rsi_trend_long2(market_df, N1, N2):
+            price = market_df['close']
+            ma1 = talib.RSI(price, N1)
+            con0 = (ma1 >  talib.MA(ma1, N1)).astype(int)
+            con00 = (ma1 >  talib.MIDPOINT(ma1, N1)).astype(int)
+            con1 = (price.diff(N2) > 0).astype(int)
+            con2 = (ma1.diff(N2) > 0).astype(int)
+            con = (con1 + con2 + con0+con00)
+            return con > 1
+
 
         all_params_long_filter['cci_trend_long'] = {'N1': [8, 250, 10], 'N2': [20, 100, 10]}
-
-
         def cci_trend_long(market_df, N1, N2):
             price = market_df['close']
             ma1 = talib.CCI(market_df['high'], market_df['low'], market_df['close'], N1)
@@ -1346,10 +2256,20 @@ if True:
             con = (con1 + con2 + con0)
             return con > 1
 
+        all_params_long_filter['cci_trend_long2'] = {'N1': [8, 250, 10], 'N2': [20, 100, 10]}
+        def cci_trend_long2(market_df, N1, N2):
+            price = market_df['close']
+            ma1 = talib.CCI(market_df['high'], market_df['low'], market_df['close'], N1)
+            talib.MIDPOINT(ma1, N1)
+            con0 = (ma1 > talib.MA(ma1, N1)).astype(int)
+            con00 = (ma1 > 0).astype(int)
+            con1 = (price.diff(N2) > 0).astype(int)
+            con2 = (ma1.diff(N2) > 0).astype(int)
+            con = (con1 + con2 + con0 + con00)
+            return con > 1
+
 
         all_params_long_filter['stgrsi_trend_long'] = {'N1': [8, 250, 10], 'N2': [0.05, 0.2, 0.01], 'N3': [20, 100, 10], "con": ('N1', "N2", "*")}
-
-
         def stgrsi_trend_long(market_df, N1, N2, N3):
             price = market_df['close']
             # timeperiod: 14 fastk_period: 5 fastd_period: 3 fastd_matype: 0
@@ -1358,6 +2278,21 @@ if True:
             con1 = (price.diff(N3) > 0).astype(int)
             con2 = (ma1.diff(N3) > 0).astype(int)
             con = (con1 + con2 + con0)
+            return con > 1
+
+
+        all_params_long_filter['stgrsi_trend_long2'] = {'N1': [8, 250, 10], 'N2': [0.05, 0.2, 0.01], 'N3': [20, 100, 10], "con": ('N1', "N2", "*")}
+        def stgrsi_trend_long2(market_df, N1, N2, N3):
+            price = market_df['close']
+            # timeperiod: 14 fastk_period: 5 fastd_period: 3 fastd_matype: 0
+            ma1,ma2 = talib.STOCHRSI(market_df['close'], N1, N2, int(N2 + 2))
+            con0 = (ma1 > talib.MIDPOINT(ma1, N1)).astype(int)
+            con0 |= (ma1 > talib.MA(ma1, N1)).astype(int)
+            con1 = (price.diff(N3) > 0).astype(int)
+            con2 = (ma1.diff(N3) > 0).astype(int)
+            con3 = (ma2.diff(N3) > 0).astype(int)
+            con3 |= (ma1 > ma2).astype(int)
+            con = (con1 + con2 + con0 + con3)
             return con > 1
 
 
@@ -2443,25 +3378,25 @@ if True:
 
     # 超买超卖过滤（价）
     if True:
-        all_params_filter_price_vol['bb_neutral'] = {'N1': [15, 101, 1], 'N2': [1.5, 5, 0.3]}
+        all_params_filter_price_vol['bb_neutral'] = {'N1': [15, 200, 5], 'N2': [1.5, 4, 0.2]}
         def bb_neutral(market_df: pd.DataFrame, N1: int, N2: float) -> np.ndarray:
             price = market_df['close'].values
             upper_band, middle_band, lower_band = talib.BBANDS(price, timeperiod=N1, nbdevup=N2, nbdevdn=N2)
             return (price <= upper_band) & (price > lower_band)
 
-        all_params_filter_price_long['bb_overbought'] = {'N1': [15, 101, 1], 'N2': [1.5, 5, 0.3]}
+        all_params_filter_price_long['bb_overbought'] = {'N1': [15, 200, 5], 'N2': [1.5, 4, 0.2]}
         def bb_overbought(market_df: pd.DataFrame, N1: int, N2: float) -> np.ndarray:
             price = market_df['close'].values
             upper_band, middle_band, lower_band = talib.BBANDS(price, timeperiod=N1, nbdevup=N2, nbdevdn=N2)
             return price > upper_band
 
-        all_params_filter_price_short['bb_oversold'] = {'N1': [15, 101, 1], 'N2': [1.5, 5, 0.3]}
+        all_params_filter_price_short['bb_oversold'] = {'N1': [15, 200, 5], 'N2': [1.5, 4, 0.2]}
         def bb_oversold(market_df: pd.DataFrame, N1: int, N2: float) -> np.ndarray:
             price = market_df['close'].values
             upper_band, middle_band, lower_band = talib.BBANDS(price, timeperiod=N1, nbdevup=N2, nbdevdn=N2)
             return price <= lower_band
 
-        all_params_filter_price_vol['kc_neutral'] = {'N1': [15, 101, 3], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.3], "con": ('N1', 'N2', '*')}
+        all_params_filter_price_vol['kc_neutral'] = {'N1': [15, 200, 5], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.2], "con": ('N1', 'N2', '*')}
         def kc_neutral(market_df: pd.DataFrame, N1: int, N2: int, N3: float) -> np.ndarray:
             high = market_df['high'].values
             low = market_df['low'].values
@@ -2469,7 +3404,7 @@ if True:
             upper_channel, middle_band, lower_channel = KChannels(high, low, close, N1, N2, N3)
             return (close <= upper_channel) & (close > lower_channel)
 
-        all_params_filter_price_long['kc_overbought'] = {'N1': [15, 101, 3], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.3], "con": ('N1', 'N2', '*')}
+        all_params_filter_price_long['kc_overbought'] = {'N1': [15, 200, 5], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.2], "con": ('N1', 'N2', '*')}
         def kc_overbought(market_df: pd.DataFrame, N1: int, N2: int, N3: float) -> np.ndarray:
             high = market_df['high'].values
             low = market_df['low'].values
@@ -2477,7 +3412,7 @@ if True:
             upper_channel, middle_band, lower_channel = KChannels(high, low, close, N1, N2, N3)
             return close > upper_channel
 
-        all_params_filter_price_short['kc_oversold'] = {'N1': [15, 101, 3], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.3], "con": ('N1', 'N2', '*')}
+        all_params_filter_price_short['kc_oversold'] = {'N1': [15, 200, 5], 'N2': [0.3, 1.2, 0.2], 'N3': [1.5, 4, 0.2   ], "con": ('N1', 'N2', '*')}
         def kc_oversold(market_df: pd.DataFrame, N1: int, N2: int, N3: float) -> np.ndarray:
             high = market_df['high'].values
             low = market_df['low'].values
@@ -3762,8 +4697,6 @@ if True:
 
 
         all_params_filter_volume_vol['return_down_corr_down'] = {'N1': [8, 101, 1], 'T2': ["Pearson", ]}
-
-
         def return_down_corr_down(market_df: pd.DataFrame, N1: int = 14, T2: str = "Pearson") -> np.ndarray:
             close = market_df['close'].values
             volume = market_df['volume'].values.astype(np.float64).astype(np.float64)
@@ -3779,6 +4712,7 @@ if True:
             price_change_n = np.zeros_like(close)
             price_change_n[N1:] = (close[N1:] / close[:-N1] - 1)
             return (price_change_n <= 0) & (corr <= 0)
+
 all_params_filter_comb_long = {}
 all_params_filter_comb_short = {}
 # 组合过滤
@@ -3975,7 +4909,6 @@ if True:
             return cond1 & cond2
 
 # 回测和绘图
-
 if True:
 
     # 退出函数
@@ -4170,7 +5103,7 @@ if True:
     if True:
         import matplotlib as mpl
 
-        mpl.use('Agg')  # 使用非交互式后端，避免多进程Tkinter冲突
+        mpl.use('tkAgg')  # 使用非交互式后端，避免多进程Tkinter冲突
         mpl.rcParams['font.family'] = 'SimHei'  # 显示中文
         mpl.rcParams['axes.unicode_minus'] = False  # 显示负号
         import matplotlib.pyplot as plt
@@ -4263,7 +5196,7 @@ if True:
                 plt.show()
 
             # 加载市场数据
-            mkt_path = rf"D:\lizhaoxu\code\quick_backtest\market_data\15min\comex_GCmain_15min.csv"
+            mkt_path = rf"D:\贵金属_data\comex_15min\comex_GCmain_15min.csv"
             mkt_data = pd.read_csv(mkt_path)
             mkt_data["datetime"] = pd.to_datetime(mkt_data["candle_begin_time"]).dt.tz_localize(None)
             mkt_data = mkt_data[["datetime", "open", "high", "low", "close", "volume"]].copy()
@@ -4274,7 +5207,7 @@ if True:
             print(f"数据长度: {len_data}")
 
             # filter_signal = pvi_higher_ma(mkt_data, 255)
-            filter_signal = slope_bullish_divergence_2(mkt_data, 30, 30)  # cci_bullish_divergence
+            filter_signal = multi_diy_func_yz_long(mkt_data, N1=60, N2=0.6, N3 = 30, T3='cci',aim_corr_col='close')
             # filter_signal = skew_positive(mkt_data, 21, "SMA")
 
             prev_filter = np.concatenate([[0], filter_signal[:-1]])
@@ -4288,6 +5221,7 @@ if True:
                 datetime_arr=mkt_data["datetime"].astype(str).values,
                 title="entry_signal",
             )
+            exit()
 
     # 策略回测
     if True:
@@ -4541,6 +5475,9 @@ if True:
             entry_signal = np.any(entry_signal_sum, axis=0)
 
             # 整合入场条件
+            if np.all(entry_signal):
+                entry_filter1 = np.pad(entry_filter[0], (1, 0), mode='constant', constant_values=False)
+                entry_signal = ~entry_filter1 & entry_filter
             entry_arr = entry_filter & entry_signal
 
             # 出场信号
@@ -5097,6 +6034,17 @@ if True:
                 sub_groups=sub_groups
             )
 
+            # import matplotlib as mpl
+            # import matplotlib.pyplot as plt
+            # mpl.use('tkAgg')  # 必须在 pyplot 之前设置 backend
+            # mpl.rcParams['font.family'] = 'SimHei'  # 显示中文
+            # mpl.rcParams['axes.unicode_minus'] = False  # 显示负号
+            # print(metrics)
+            # fig,axs = plt.subplots(2, 1, figsize=(10, 8),sharex=True)
+            # axs[0].plot(jz_arr)
+            # axs[0].plot(close_arr/close_arr[0])
+            # axs[1].plot(pos_arr)
+            # plt.show()
             if return_jz:
                 if not metrics:
                     result_data = pd.DataFrame(
@@ -5324,6 +6272,7 @@ if True:
             results_df = (_metrics_df[_metrics_df['cluster'].isin(clusters_list)]
                           .sort_values(['score'], ascending=False)
                           .groupby('cluster').head(n_per_cluster))
+
             # 可视化（用于优化参数）
             if is_plot:
                 # 画图研究分析聚类逻辑
@@ -5405,6 +6354,7 @@ if True:
             entry_filters: list[str],
             entry_signals: list[str],
             exit_signals: list[str],
+            OUTPUT_DIR=""
         ):
             """单个 signal 的预计算 + 全窗口评估（多进程工作函数）
 
@@ -5521,7 +6471,12 @@ if True:
                     continue
                 else:
                     logger.debug(f"  ✓ {signal_name}: 窗口 {window_label} 开始聚类分组筛选最佳参数")
+                m_df = metrics_df[
+                    ['策略名称', 'first_bar', 'end_bar', '累计收益率%', '年化收益率%', '最大回撤%', '最大回撤持续天数', '最大回撤修复天数', 'sharpe比率', 'sortino比率', 'calmar比率', '交易次数',
+                     '交易胜率%', '盈亏比', 'ln盈亏比', 'bar胜率%', '最大连续盈利次数', '最大连续亏损次数', '总交易成本%', ]]
+                all_window_path = os.path.join(OUTPUT_DIR, f"{signal_name}_{window_label}-{direction}.csv")
 
+                m_df.to_csv(all_window_path, index=False)
                 # 对每个窗口筛选最佳参数
                 group_best = find_cluster_structure(
                     metrics_df=metrics_df,
@@ -5603,7 +6558,6 @@ if True:
             """
             # 从配置字典中提取变量（保持原有变量名，便于兼容）
             SAVE_DIR = filter_config["save_dir"]
-            USE_MULTIPROCESSING = filter_config["use_multiprocessing"]
             MP_NUM_WORKERS = filter_config["mp_num_workers"]
             CODE_IDS = filter_config["code_ids"]
             FREQUENCYS = filter_config["frequencys"]
@@ -5626,10 +6580,9 @@ if True:
             lower_warning = filter_config["lower_warning"]
 
 
-            WINDOWS_LABEL = f"{TEST_START:%Y%m%d}_{TEST_END:%Y%m%d}"
+            WINDOWS_LABEL = f"{TEST_START:%Y%m%d}_{TEST_END:%Y%m%d}-{WINDOW_MODE}"
 
             # ==================== 信号参数构建 ====================
-            # 参数数量检查函数
             def check_params_count(test_signals, upper_limit, lower_limit):
                 """检查信号参数数量是否在合理范围内"""
                 for key, value in test_signals.items():
@@ -5645,7 +6598,6 @@ if True:
                 for _d, _srcs in filter_config["test_signals"].items()
             }
             check_params_count(TEST_SIGNALS, upper_warning, lower_warning)
-
 
             # ==================== 主循环：频率遍历 ====================
             for FREQUENCY in FREQUENCYS:
@@ -5664,19 +6616,16 @@ if True:
 
                 # 计算动态约束条件
                 bars = ROLL_MONTHS * freq
-                trade_times = bars * 1.5
-                drawdown_days = trade_times ** 0.75 * 30 / freq
 
                 # 约束配置字典
                 CONSTRAINT_CONFIG = {
-                    "交易次数": trade_times,
+                    "交易次数": 10,
                     "累计收益率%": 0,
                     "最大回撤%": 20,
-                    "最大回撤修复天数": drawdown_days
                 }
 
                 # 输出目录设置
-                OUTPUT_DIR = rf"{SAVE_DIR}\{FREQUENCY}\{SIGNAL_TYPE}_results\{WINDOWS_LABEL}_V2"
+                OUTPUT_DIR = rf"{SAVE_DIR}\{FREQUENCY}\{SIGNAL_TYPE}_results\{WINDOWS_LABEL}"
                 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
                 # 更新窗口标签（添加滚动参数）
@@ -5735,8 +6684,23 @@ if True:
                     else:
                         BACKTEST_CONFIG["jz_mode"] = "d"
 
-                    worker_func = partial(
-                                    evaluate_single_signal_multi_periods,
+
+                    # 可选多进程并行评估
+                    all_signal_window_metrics = []
+                    test_signals_num = len(TEST_SIGNALS["long"]) + len(TEST_SIGNALS["short"])
+                    progress_bar = tqdm(total=test_signals_num, desc=f"品种: {code_id} {FREQUENCY}")
+
+                    if MP_NUM_WORKERS>1:
+                        def tianjia(results):
+                            all_signal_window_metrics.extend(results)
+                            progress_bar.update(1)
+
+                        pool = Pool(processes=MP_NUM_WORKERS)
+                        for direction, test_signals_dict in TEST_SIGNALS.items():
+                            dir2 = os.path.join(OUTPUT_DIR, f"{code_id}-{direction}")
+                            os.makedirs(dir2, exist_ok=True)
+                            worker_func = partial(
+                                evaluate_single_signal_multi_periods,
                                     signal_type=SIGNAL_TYPE,
                                     market_df_full=market_df_full,
                                     window_periods=window_periods,
@@ -5747,21 +6711,10 @@ if True:
                                     cluster_config=CLUSTER_CONFIG,
                                     entry_filters=ENTRY_FILTERS,
                                     entry_signals=ENTRY_SIGNALS,
-                                    exit_signals=EXIT_SIGNALS
-                                )
+                                    exit_signals=EXIT_SIGNALS,
+                                    OUTPUT_DIR=dir2,
+                            )
 
-                    # 可选多进程并行评估
-                    all_signal_window_metrics = []
-                    test_signals_num = len(TEST_SIGNALS["long"]) + len(TEST_SIGNALS["short"])
-                    progress_bar = tqdm(total=test_signals_num, desc=f"品种: {code_id} {FREQUENCY}")
-
-                    if USE_MULTIPROCESSING:
-                        def tianjia(results):
-                            all_signal_window_metrics.extend(results)
-                            progress_bar.update(1)
-
-                        pool = Pool(processes=MP_NUM_WORKERS)
-                        for direction, test_signals_dict in TEST_SIGNALS.items():
                             for signal_name, signal_params_config in test_signals_dict.items():
 
                                 pool.apply_async(worker_func, args=(signal_name, signal_params_config, direction),
@@ -5772,10 +6725,26 @@ if True:
                     else:
                         # 单进程评估
                         for direction, test_signals_dict in TEST_SIGNALS.items():
+                            dir2 = os.path.join(OUTPUT_DIR, f"{code_id}-{direction}")
+                            os.makedirs(dir2, exist_ok=True)
+                            worker_func = partial(
+                                evaluate_single_signal_multi_periods,
+                                signal_type=SIGNAL_TYPE,
+                                market_df_full=market_df_full,
+                                window_periods=window_periods,
+                                resample_rule=RESAMPLE_RULE,
+                                backtest_config=BACKTEST_CONFIG,
+                                constraint_config=CONSTRAINT_CONFIG,
+                                score_config=SCORE_CONFIG,
+                                cluster_config=CLUSTER_CONFIG,
+                                entry_filters=ENTRY_FILTERS,
+                                entry_signals=ENTRY_SIGNALS,
+                                exit_signals=EXIT_SIGNALS,
+                                OUTPUT_DIR=dir2,
+                            )
                             for signal_name, signal_params_config in test_signals_dict.items():
                                 progress_bar.set_postfix(direction=direction, signal_name=signal_name)
-                                signal_window_metrics = worker_func(
-                                    signal_name, signal_params_config, direction)
+                                signal_window_metrics = worker_func(signal_name, signal_params_config, direction)
                                 all_signal_window_metrics.extend(signal_window_metrics)
                                 progress_bar.update(1)
                     progress_bar.close()
@@ -5839,17 +6808,25 @@ if True:
                     all_window_best_df = all_window_best_df.sort_values(by=['window_label', 'direction', 'score'],
                                                                         ascending=True)
 
-                    all_window_path = os.path.join(
-                        OUTPUT_DIR,
-                        f"{code_id}_{FREQUENCY}_{SIGNAL_TYPE}_全量滚动窗口筛选结果.csv"
-                    )
+                    all_window_path = os.path.join(OUTPUT_DIR,f"{code_id}_{FREQUENCY}_{SIGNAL_TYPE}_全量滚动窗口筛选结果.csv")
                     all_window_best_df.to_csv(
-                        all_window_path, index=False, encoding='utf-8-sig'
+                        all_window_path, index=False, encoding='utf-8-sig',mode='a'
                     )
+
                     logger.info(f"✓ 品种: {code_id} {FREQUENCY}  —  全量滚动窗口筛选结果已保存: {all_window_path}")
 
                     logger.info(f"✓ 品种: {code_id} {FREQUENCY}  —  回测完成！")
 
+all_filter_dict = {
+                    **all_params_filter_price_long,
+                     **all_params_filter_price_vol,
+                     **all_params_filter_comb_short,
+                     **all_params_filter_volume_long,
+                     **all_params_filter_volume_vol,
+                     **all_params_long_filter,
+                     **multi_filter_dict_long,
+                     **multi_filter_dict_short,
+                     }
 
 if __name__ == "__main__":
 
@@ -5861,40 +6838,56 @@ if __name__ == "__main__":
         # "short": all_params_filter_price_short,
         # 全量版（原默认）：
 
-        "short": {**all_params_filter_price_short, **all_params_filter_price_vol,**all_params_filter_comb_long,
-                  **all_params_filter_volume_short, **all_params_filter_volume_vol, **all_params_short_filter},
+        "long": {
+                 **all_params_filter_price_long,
+                 **all_params_filter_comb_short,
+                 **all_params_long_filter,
+                 **multi_filter_dict_long,
+                 # **all_params_filter_price_vol,
+                 # **all_params_filter_volume_long,
+                 # **all_params_filter_volume_vol,
 
-        "long": {**all_params_filter_price_long, **all_params_filter_price_vol,**all_params_filter_comb_short,
-                 **all_params_filter_volume_long, **all_params_filter_volume_vol, **all_params_long_filter},
+                 },
+
+        "short": {
+                  **all_params_filter_price_short,
+                  **all_params_filter_comb_long,
+                  **all_params_short_filter,
+                  **multi_filter_dict_short,
+                  # **all_params_filter_price_vol,
+                  # **all_params_filter_volume_short,
+                  # **all_params_filter_volume_vol,
+
+                  },
+
 
     }
     # 筛选配置字典
     filter_config = {
         # 基础配置
         "save_dir": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块",
-        "use_multiprocessing": True,
-        "mp_num_workers": 10,
+        "mp_num_workers": 20,
 
         # 数据配置
         "code_ids": ["GCmain", "SImain", "CLmain", "HGmain",
                     "ZSmain", "ZLmain", "ZMmain", "ZWmain", "ZCmain",
-                    "HSImain", "HTImain", "ESmain", "NQmain"][:],
-        "frequencys": ["15min", "30min", "60min"],  # ["15min", "30min", "60min"],
+                    "ESmain", "NQmain"][:],# "HSImain", "HTImain",
+        "frequencys": ["15min",  "5min","30min","60min"][:1],
         "signal_type": "filters",
 
         # 信号配置
         "entry_filters": [],
         "entry_signals": ["is_true_signal"],
-        "exit_signals": ["is_true_signal"],
+        "exit_signals": ["trailing_stop^60^4.5"],
 
         # TEST_SIGNALS 方向组合：{方向: {信号名: 参数源}}（直接引用上方 test_signals）
         "test_signals": test_signals,
+        "window_mode": "full_filter_trend",  # "rolling" | "full"
 
         # 时间配置
-        "test_start": datetime(2025, 7, 1),
-        "test_end": datetime(2026, 8, 12),
         "buffer_days": 20,
-        "window_mode": "rolling",  # "rolling" | "full"
+        "test_start": datetime(2026, 5, 1),
+        "test_end": datetime(2026, 8, 31),
 
         # 回测配置
         "backtest_config": {
@@ -5909,13 +6902,13 @@ if __name__ == "__main__":
             "累计收益率%": 0.25,
             "sharpe比率": 0.25,
             "calmar比率": 0.25,
-            "最大回撤修复天数": 0.25
+            # "最大回撤修复天数": 0.25
         },
 
         "cluster_config": {
-            "n_clusters": 3,  # 分组数
-            "max_clusters": 3,  # 根据打分筛选组数
-            "n_per_cluster": 1,  # 每组保留策略数量
+            "n_clusters": 5,  # 分组数
+            "max_clusters": 4,  # 根据打分筛选组数
+            "n_per_cluster": 2,  # 每组保留策略数量
             "col_clusters": ["交易次数","均持天数", "交易胜率%", "ln盈亏比", "resample+累计收益率%"],  # 分组依据
         },
 
@@ -5925,32 +6918,38 @@ if __name__ == "__main__":
 
         # 频率特定配置
         "frequency_configs": {
-            "15min": {
+            "5min": {
+                "roll_months": 3,
+                "step_months": 1,
+                "time_list": [("2026-06-01", "2026-08-31")],
+                "resample_rule": "1MS",
+                "freq": 3
+            }
+            ,"15min": {
                 "roll_months": 4,
                 "step_months": 1,
-                "time_list": [("2026-04-01", "2026-07-31")],
+                "time_list": [("2026-05-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 4
             },
             "30min": {
                 "roll_months": 5,
                 "step_months": 1,
-                "time_list": [("2026-03-01", "2026-07-31")],
+                "time_list": [("2026-04-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 2
             },
             "60min": {
                 "roll_months": 6,
                 "step_months": 1,
-                "time_list": [("2026-02-01", "2026-07-31")],
+                "time_list": [("2026-03-01", "2026-08-31")],
                 "resample_rule": "1MS",
                 "freq": 1
             }
         }
     }
 
-    # 主入口（信号画图）
-    # run_main_plot()
+
 
     # 主入口（过滤信号筛选）
     run_main_evaluate_signals(filter_config)
