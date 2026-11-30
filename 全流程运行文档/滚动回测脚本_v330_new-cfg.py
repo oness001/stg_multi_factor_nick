@@ -363,7 +363,6 @@ if __name__ == "__main__":
             "end": datetime(2026, 11, 20),
             "cpu_n":20,
             # ==================== diy 路径配置（main_all_in_one_diy） ====================
-            "m_list" : [f"cal_func.nick_filter_pool", f"cal_func.entry_pool1", f"cal_func.exit_pool_2"], #filter_pool_diy_all
             "m_list" : [f"new_func.filter_pool", f"new_func.factor_pool_channel", f"new_func.exit_pool_2"], #filter_pool_diy_all
             "diy": {
                 "label_str": "寻优策略new",
@@ -394,7 +393,6 @@ if __name__ == "__main__":
                 "resample_rule": "1MS",       # 重采样规则
                 "verbose": 1,
             },
-
             # ==================== 优化配置 ====================
             "optimization_config": {
                 "population_size": 1000,
@@ -417,8 +415,6 @@ if __name__ == "__main__":
                 "atr_mults": [ 3.5, 4.0],            # ATR乘数
                 "trail_mult_jj_rng": range(25, 85, 5),   # trail_multiple_exit_1 的 jj
             },
-
-
         }
         run_main(config)
 

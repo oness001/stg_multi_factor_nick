@@ -15,11 +15,7 @@ matplotlib.rcParams['font.sans-serif'] = ['SimHei']
 matplotlib.rcParams['axes.unicode_minus'] = False
 import matplotlib.pyplot as plt
 
-# ==================== 导入 优化回测_V3.py ====================
-# 添加项目根目录到路径（与 策略筛选_分组模式_cfg.py 一致，替代原脚本的 importlib 动态导入）
-# sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# from 优化回测_V3 import run_strategy_single
-from 优化回测_V330_new import run_strategy_single,basic_metricsv3
+from 优化回测_V330_new import run_strategy_single,basic_metricsv3,run_batch_single_stg
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -1307,10 +1303,15 @@ def compute_portfolio_metrics_from_jz(
 
         if metrics_dict:
             df_res = pd.DataFrame(metrics_dict.values())
-            res_min = df_res[[k for k in df_res.keys() if "+累计收益率%" in k ]].min().min()
-            sl_mean = df_res[[k for k in df_res.keys() if "1+交易胜率%" in k ]].mean().mean()
-            portfolio_metrics_raw["cl_min"] = res_min
-            portfolio_metrics_raw["sl_mean"] = sl_mean
+            for co in ['+分段corr一阶', '+分段corr方向', '+max_period_sum_rate', '+交易胜率%','+最大连续盈利次数', '+最大连续亏损次数', ]:
+                df_co_mean = df_res[[k for k in df_res.keys() if co in k ]].mean()
+                if co == '+max_period_sum_rate':
+                    df_co_mean = np.abs(df_co_mean)
+                res0 = df_co_mean.to_dict()
+                # print(res0)
+
+                portfolio_metrics_raw.update(res0)
+            # print(list(portfolio_metrics_raw.keys()))
 
 
         result = {
@@ -1482,7 +1483,9 @@ def run_portfolio_optimization(
 
     if output_dir:
         N = save_cfg.get('save_n',2)
-        filter_list = save_cfg.get('save_filter_list',['2026-08-01+累计收益率%', '2026-09-01+累计收益率%','2026-10-01+累计收益率%', ])
+        filter_list = save_cfg.get('save_filter_list')
+        long_filter_list = save_cfg.get('long_save_list',[])
+        short_filter_list = save_cfg.get('short_save_list',[])
         raw_results_path = problem.save_raw_path
         if os.path.exists(raw_results_path):
             try:
@@ -1490,8 +1493,6 @@ def run_portfolio_optimization(
 
                 if True:
                     df_all_results = pd.read_csv(raw_results_path)
-                    # print(df_all_results.tail())
-                    # exit()
 
                     con0 = np.array([True]*len(df_all_results))
                     for (c,v00) in filter_list:
@@ -1504,14 +1505,14 @@ def run_portfolio_optimization(
 
                     df_all_results0 = df_all_results[con0]
                     df00list = []
-                    for c in ['total_return','sharpe_ratio', 'sortino_ratio','calmar_ratio',
-                              '基因多样性', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'sl_mean', ]:
+                    for c in long_filter_list:
                         df00 = df_all_results0.sort_values([c], ascending=True).tail(N)
+                        df00['label'] = c
                         df00list.append(df00)
-                    for c in ['max_drawdown','avg_correlation',
-                              'avg_pos_correlation', 'mean_corr_pos',
-                              'mean_corr_jz', 'per_mmd_max', ]:
+
+                    for c in short_filter_list:
                         df00 = df_all_results0.sort_values([c], ascending=False).tail(N)
+                        df00['label'] = c
                         df00list.append(df00)
                     df_valid = pd.concat(df00list).reset_index(drop=True)
                     if len(df_valid) > 0:
@@ -1521,7 +1522,8 @@ def run_portfolio_optimization(
                         df_valid.to_csv(top_results_path, index=False, encoding='utf-8-sig')
                         logger.info(f" \n{df_valid}")
                         logger.info(f" Top5结果已保存至: {top_results_path}")
-
+                    else:
+                        logger.info("没有找到有效的结果")
                     return df_valid
 
             except Exception as e:
@@ -1588,7 +1590,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
             df = df.sort_values( '累计收益率%', ascending=True)
             # df = df[['策略名称', 'first_bar', 'end_bar', '累计收益率%', '年化收益率%']]
-            # df['direction'] = df['策略名称'].apply(lambda x :x.split("&")[-1])
+            df['direction'] = df['direction'] if 'direction' in df.columns else df['策略名称'].apply(lambda x :x.split("&")[-1])
             # df["策略名称"] = df['策略名称'].apply(lambda x :"&".join(x.split("&")[:-1]))
             # df['f_name'] = df['策略名称'].apply(lambda x :x.split("&")[0])
             # df['f_name_period'] = df['f_name'].apply(lambda x :x.split("^")[1])
@@ -1623,7 +1625,6 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
         strategy_names = all_df['策略名称'].unique().tolist()
         logger.info(f"最终读取到 {len(strategy_names)} 个策略")
-        logger.info(f"最终读取到 {strategy_names} 个策略")
         # exit()
 
         backtest_cfg = config["backtest_config"]
@@ -1661,16 +1662,28 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
     logger.info("开始批量回测策略...")
     try:
 
-        (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_strategy_single(
-                                        code_id=code_id,
-                                        start=start_date,
-                                        end=end_date,
-                                        market_data_paths=config["mk_data_paths"],
-                                        decoded_params=strategy_names,
-                                        stg_name_list_cfg=strategy_config,
-                                        backtest_config=backtest_cfg,
-                                        m_list=m_list
-                                    )
+        # (all_stg_names, all_pos_df, all_jz_df), all_metrics = (run_strategy_single(
+        #                                                                             code_id=code_id,
+        #                                                                             start=start_date,
+        #                                                                             end=end_date,
+        #                                                                             market_data_paths=config["mk_data_paths"],
+        #                                                                             decoded_params=strategy_names,
+        #                                                                             stg_name_list_cfg=strategy_config,
+        #                                                                             backtest_config=backtest_cfg,
+        #                                                                             m_list=m_list
+        #                                                                         )
+        (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_batch_single_stg(
+                                                                                    code_id=code_id,
+                                                                                    start=start_date,
+                                                                                    end=end_date,
+                                                                                    market_data_paths=config["mk_data_paths"],
+                                                                                    decoded_params=strategy_names,
+                                                                                    stg_name_list_cfg=strategy_config,
+                                                                                    backtest_config=backtest_cfg,
+                                                                                    m_list=m_list,
+                                                                                    cpu_n=config.get("num_processes"),
+
+                                                                                )
 
         logger.info(f"批量回测完成，成功回测 {len(all_stg_names)} 个策略")
         all_metrics_dict = {v['策略名称']: v for v in all_metrics}
@@ -1788,9 +1801,11 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         second_opt_config = config["second_opt_config"]
         import ast
         for i, combo in df_valid.iterrows():
+
             second_opt_config["opt_lable"] = rf"{i}-{freq}-{code_id}-{direction}"
+            label0 = combo['label']
             os.makedirs(os.path.join(SAVE_PATH,"plt_show"), exist_ok=True)
-            second_opt_config["plt_path"] = os.path.join(SAVE_PATH,"plt_show",f"{i}-{freq}-{code_id}-{direction}.png")
+            second_opt_config["plt_path"] = os.path.join(SAVE_PATH,"plt_show",f"{label0}-{i}-{freq}-{code_id}-{direction}.png")
             selected_names = ast.literal_eval(combo["stg_names"])
             backtest_config['direction_long'] = (direction == 'long')
             backtest_config["resample_rule"] = "1MS"
@@ -1800,14 +1815,14 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
             metrics_dict = {name: metrics_data_dict[name] for name in selected_names} if metrics_data_dict else {}
             # 计算组合指标
             portfolio_metrics = compute_portfolio_metrics_from_jz(
-                                            selected_jz_series,
-                                            selected_pos_series,
-                                            mk_data_dict,
-                                            backtest_config,
-                                            metrics_dict,
-                                            is_plot = True,
-                                            second_opt_config = second_opt_config,
-                                        )
+                                                                    selected_jz_series,
+                                                                    selected_pos_series,
+                                                                    mk_data_dict,
+                                                                    backtest_config,
+                                                                    metrics_dict,
+                                                                    is_plot = True,
+                                                                    second_opt_config = second_opt_config,
+                                                                )
 
             print(portfolio_metrics)
 
@@ -1865,105 +1880,134 @@ if __name__ == "__main__":
     # print(df)
     # exit()
 
-    code_ids = ["GCmain","CLmain", "HGmain",    "ESmain", "NQmain","SImain",
-                "ZLmain","ZWmain","ZSmain", "ZMmain",# "ZCmain",
-
-    ][:]
+    code_ids = ["GCmain","CLmain","SImain", "HGmain", "NQmain",
+                "ZLmain","ZWmain","ZSmain", "ZMmain", # "ZCmain","ESmain",
+    ][:1]
 
     if 1:
         frequency = "15min"
         backtest_config = {
-            "transaction_cost": 0.0008,  # 单边交易成本
+            "transaction_cost": 0.0005,  # 单边交易成本
             "rf": 0.00,  # 无风险利率
             "jz_mode": "d",  # 净值模式
             "resample_rule": "1MS",  # 重采样规则
             "direction_long": False,  # 运行时自动检测/按 direction 覆盖
-            "start_date": datetime(2026, 1, 1 ,),
-            "end_date": datetime(2026, 11, 3,),
+            "start_date": datetime(2026, 5, 1 ,),
+            "end_date": datetime(2026, 11, 25,),
         }
         s_label = "all"
-
-        r_dir = r'cal_func.'
-        # m_list = [f"{r_dir}nick_filter_pool", f"{r_dir}entry_pool1", f"{r_dir}exit_pool_2"]#,f"cal_func.filter_pool_trend_l"
-        r_dir = r'new_func.'
+        r_dir = r'因子工程.测试文档.'
+        sys.path.append(rf"D:\nick01\stg_multi_factor_nick\因子工程")
         m_list = [
-            # f"{r_dir}factor_pool_long",f"{r_dir}factor_pool_short",f"{r_dir}factor_pool_1line",
-                  f"{r_dir}filter_pool",
-                  f"{r_dir}factor_pool_channel", f"cal_func.exit_pool_2"]#,f"cal_func.filter_pool_trend_l" f"{r_dir}factor_pool_new_with_fn",
+
+              f"{r_dir}exit_pool_2",
+              f"{r_dir}filter_pool",
+              f"{r_dir}factor_pool_channel_V2_raw",
+                ]
         config = {
             "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
             "m_list" : m_list,
             "save_label":s_label,
             "backtest_config": backtest_config,
-            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
             "frequency":frequency,
             # 方向
             "code_ids": code_ids[:],
             "directions": ["long", "short"][:],
 
             "choose_n": 10,
-            "num_processes": 20, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
+            "num_processes": 15, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
             "optimization_config": {
                 "population_size": 100,  # 种群大小
-                "n_generations": 200,  # 迭代代数
+                "n_generations": 100,  # 迭代代数
                 "crossover_prob": 0.6,  # 交叉概率
                 "mutation_prob": 0.4,  # 变异概率
             },
-
+            # '2026-05-01+交易胜率%', '2026-06-01+交易胜率%', '2026-07-01+交易胜率%', '2026-08-01+交易胜率%', '2026-09-01+交易胜率%', '2026-10-01+交易胜率%',
+            # '+分段corr一阶', '+分段corr方向', '+max_period_sum_rate', '+交易胜率%', '+最大连续盈利次数', '+最大连续亏损次数',
             "objectives_config": [
-                {'name': '26-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
-                {'name': '26-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': '26-08-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'per_cm', 'direction': -1, 'weight': 2.0},  # 评分
-                {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                # {'name': '26-11-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
+                # {'name': '26-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
+                # {'name': '26-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+
                 {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
-                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                # {'name': '2026-07-01+max_period_sum_rate', 'direction': 1, 'weight': 1.0},       # 评分
+                {'name': '2026-08-01+交易胜率%', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': '2026-07-01+交易胜率%', 'direction': -1, 'weight': 1.0},       # 评分
+
+                {'name': '2026-08-01+max_period_sum_rate', 'direction': 1, 'weight': 1.0},       # 评分
+                {'name': '2026-08-01+最大连续盈利次数', 'direction': -1, 'weight': 1.0},       # 评分
+                # {'name': '2026-07-01+最大连续盈利次数', 'direction': -1, 'weight': 1.0},       # 评分
+                {'name': '2026-08-01+最大连续亏损次数', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': '2026-07-01+最大连续亏损次数', 'direction':1, 'weight': 1.0},  # 评分
+
             ],
 
             # 本次运行的品种 ×
-            'save_cfg': {'save_n': 2,
-                         "save_filter_list":[('26-08-01+累计收益率%',0), ('26-09-01+累计收益率%',0),('26-10-01+累计收益率%',0),],
+            'save_cfg': {'save_n': 3,
+                         "save_filter_list":[('26-05-01+累计收益率%',-0.1),('26-06-01+累计收益率%',-0.1),('26-07-01+累计收益率%',-0.1), ('26-08-01+累计收益率%',-0.1),],
+                         "long_save_list":['total_return','calmar_ratio','sharpe_ratio',  'per_cm',  '2026-08-01+交易胜率%', '2026-08-01+最大连续盈利次数', ],
+                         "short_save_list":['max_drawdown','avg_correlation', 'avg_pos_correlation', 'per_mmd_max', '2026-08-01+最大连续亏损次数', ],
                          },
 
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-stop_profit\15min\results\GCmain_res_metrics_filter.csv"],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果-优化-15min-{s_label}_stop_profit-new02",
 
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-trailing-9month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-trailing-9month\15min\二次组合策略结果-{s_label}",
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-stop_profit-10month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-stop_profit-10month\15min\二次组合策略结果-{s_label}",
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-stop_profit-9month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-new-stop_profit-9month\15min\二次组合策略结果-{s_label}",
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-1line-10month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-1line-10month\15min\二次组合策略结果-{s_label}",
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel_long-10month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel_long-10month\15min\二次组合策略结果-{s_label}",
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-stop_profit-10month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-stop_profit-10month\15min\二次组合策略结果-{s_label}",
-            #
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-trailing_stop_profit_pro-10month\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-trailing_stop_profit_pro-10month\15min\二次组合策略结果-{s_label}",
-            #
-            # "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-寻优策略new\roll-1_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-long-多stop\optimization_GCmain\raw_evaluation_cache_filter_end.csv"],
-            # "output_dir":   rf"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果\滚动信号结果-15min-寻优策略new\roll-1_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-long-多stop\二次组合策略结果-{s_label}",
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
+            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\二次组合策略结果-{s_label}",
 
             "second_opt_config": {
                 "func_name": "second_opt_num_updn",
                 "opt_lable": "second_opt_num_updn",
                 "N1": 200,
                 "param_grid": [[0.1, 0.1]],
-                "fees_new": 0.0008,            # 二次信号(new_jz)回测费率
-                "fees_raw": 0.0008,            # 原始组合持仓(jz_raw)回测费率
+                "fees_new": 0.0008,
+                "fees_raw": 0.0008,
             },
 
 
         }
+
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
+            "output_dir" : rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\二次组合策略结果-{s_label}",
+        }}
+        # run_main(config)
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\results_new_pool_zq\GCmain_res_metrics_filter.csv"],
+            "output_dir" :  rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\二次组合策略结果-zq-{s_label}", }}
+        # run_main(config)
+
+        config = {**config,**{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW\15min\results_new_pool_zq\GCmain_res_metrics_filter.csv"],
+            "output_dir" :   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW\15min\二次组合策略结果-zq-{s_label}",}}
+        # run_main(config)
+
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_plus-NEW\15min\results_new_pool_zq\GCmain_res_metrics_filter.csv"],
+            "output_dir" :  rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_plus-NEW\15min\二次组合策略结果-zq-{s_label}", }}
+        # run_main(config)
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\results_new_pool_zq\GCmain_res_metrics_filter.csv"],
+            "output_dir" : rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\二次组合策略结果-zq-{s_label}", }}
+        # run_main(config)
+
+
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-9month-trailing_stop_profit-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv",
+                            fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
+            "output_dir" :  rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-9month-trailing_stop_profit-NEW\15min\二次组合策略结果-9-10-{s_label}", }}
+        # run_main(config)
+
+        # config = {**config, **{
+        #     "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-NEW\15min\stg_results_new_pool_nor\GCmain_20260501_20260830_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir" :  rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-NEW\15min\stg_results_new_pool_nor\二次组合策略结果-08", }}
+        # run_main(config)
+
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir" :  rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop\15min\stg_results_nor\二次组合策略结果", }}
         run_main(config)
+
+
 

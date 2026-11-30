@@ -1,4 +1,3 @@
-
 import pandas as pd
 import numpy as np
 import json
@@ -11,11 +10,12 @@ import traceback
 
 # ==================== Matplotlib配置 ====================
 import matplotlib
+
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']
 matplotlib.rcParams['axes.unicode_minus'] = False
 import matplotlib.pyplot as plt
 
-from 优化回测_V330_new import run_strategy_single,basic_metricsv3,run_batch_single_stg
+from 优化回测_V330_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -32,14 +32,12 @@ from pymoo.config import Config
 from pymoo.termination import get_termination
 from multiprocessing import Pool
 
-
 # 禁用 pymoo 编译警告
 Config.warnings['not_compiled'] = False
 
 # 配置 loguru 日志系统
 logger.remove()
 logger.add(sys.stderr, level="INFO")
-
 
 if True:
     # ==================== 自定义采样器 ====================
@@ -78,6 +76,7 @@ if True:
 
         从N个策略中选择X个策略的组合，根据配置优化组合的各项指标
         """
+
         def __init__(
                 self,
                 jz_data_dict: Dict[str, pd.Series],  # {策略名称: 净值序列}
@@ -596,9 +595,10 @@ if True:
             strategy_config = problem.strategy_config
             return repair_group_constraints(X, strategy_config)
 
+
 # ==================== 二次优化层（组合持仓 -> 二次信号） ====================
 
-def second_opt_mean_updn(dfpos, N1=200, N2=0.2,):
+def second_opt_mean_updn(dfpos, N1=200, N2=0.2, ):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
 
@@ -616,7 +616,7 @@ def second_opt_mean_updn(dfpos, N1=200, N2=0.2,):
     return dfpos
 
 
-def second_opt_qt_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
+def second_opt_qt_updn(dfpos, N1=200, N2=0.2, N3=0.2, ):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
 
@@ -637,24 +637,21 @@ def second_opt_qt_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
     return dfpos
 
 
-def second_opt_num_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
+def second_opt_num_updn(dfpos, N1=200, N2=0.2, N3=0.2, ):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
 
     if N3 > 0:
-
         dfpos.loc[dfpos['portfolio_pos'] > N2, 'pos'] = 1
-        dfpos.loc[dfpos['portfolio_pos'] <=N2, 'pos'] = 0
+        dfpos.loc[dfpos['portfolio_pos'] <= N2, 'pos'] = 0
     if N3 < 0:
-
         dfpos.loc[dfpos['portfolio_pos'] < -N2, 'pos'] = -1
         dfpos.loc[dfpos['portfolio_pos'] >= -N2, 'pos'] = 0
-
 
     return dfpos
 
 
-def second_opt_std_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
+def second_opt_std_updn(dfpos, N1=200, N2=0.2, N3=0.2, ):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
 
@@ -674,17 +671,17 @@ def second_opt_std_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
 
     return dfpos
 
-def second_opt_diff_updn(dfpos, N1=200, N2=0.2, N3=0.2,):
+
+def second_opt_diff_updn(dfpos, N1=200, N2=0.2, N3=0.2, ):
     pos_columns = [col for col in dfpos.columns if col.startswith('strategy_') or ("&" in col)]
     dfpos['portfolio_pos'] = dfpos[pos_columns].mean(axis=1)
     dfpos['diff'] = dfpos['portfolio_pos'].diff()
 
-    dfpos.loc[(dfpos['portfolio_pos'] >0)&(dfpos['diff']>0), 'pos'] = dfpos['portfolio_pos']
-    dfpos.loc[(dfpos['portfolio_pos'] >0)&(dfpos['diff']<0), 'pos'] = dfpos['portfolio_pos']-dfpos['diff']
+    dfpos.loc[(dfpos['portfolio_pos'] > 0) & (dfpos['diff'] > 0), 'pos'] = dfpos['portfolio_pos']
+    dfpos.loc[(dfpos['portfolio_pos'] > 0) & (dfpos['diff'] < 0), 'pos'] = dfpos['portfolio_pos'] - dfpos['diff']
 
-    dfpos.loc[(dfpos['portfolio_pos'] <0)&(dfpos['diff']>0), 'pos'] = dfpos['portfolio_pos']+dfpos['diff']
-    dfpos.loc[(dfpos['portfolio_pos'] <0)&(dfpos['diff']<0), 'pos'] =  dfpos['portfolio_pos']
-
+    dfpos.loc[(dfpos['portfolio_pos'] < 0) & (dfpos['diff'] > 0), 'pos'] = dfpos['portfolio_pos'] + dfpos['diff']
+    dfpos.loc[(dfpos['portfolio_pos'] < 0) & (dfpos['diff'] < 0), 'pos'] = dfpos['portfolio_pos']
 
     del dfpos['portfolio_pos_ma']
 
@@ -701,19 +698,18 @@ SECOND_OPT_FUNCS = {
 
 # 二次优化默认配置（与原脚本硬编码一致：qt 窗口150 / 参数组合[0.1,0.2] / new费率万六 / raw费率万五）
 SECOND_OPT_CONFIG_DEFAULT = {
-    'func_name': 'second_opt_qt_updn',   # 可选 second_opt_mean_updn / second_opt_std_updn
+    'func_name': 'second_opt_qt_updn',  # 可选 second_opt_mean_updn / second_opt_std_updn
     'N1': 150,
-    'param_grid': [[0.1, 0.2]],          # 待遍历的 (n2, n3) 参数组合
-    'fees_new': 0.0005,                  # 二次信号(new_jz)回测费率
-    'fees_raw': 0.0005,                  # 原始组合持仓(jz_raw)回测费率
+    'param_grid': [[0.1, 0.2]],  # 待遍历的 (n2, n3) 参数组合
+    'fees_new': 0.0005,  # 二次信号(new_jz)回测费率
+    'fees_raw': 0.0005,  # 原始组合持仓(jz_raw)回测费率
 }
 
 
 # ==================== 工具函数 ====================
 
 def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = None):
-
-    from cal_func.exit_pool_2 import trailing_stop_profit,trail_multiple_exit_1,trailing_stop
+    from cal_func.exit_pool_2 import trailing_stop_profit, trail_multiple_exit_1, trailing_stop
     pos_columns = [col for col in df_pos.columns if col.startswith('strategy_') or ("&" in col)]
 
     close = mk_df['close'].values
@@ -787,7 +783,6 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
     # axs[4].legend()
     # plt.show()
 
-
     if is_plot:
         for (n2, n3) in second_opt_config['param_grid']:
 
@@ -805,9 +800,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
             dfjz['opt_jz'] = jz_arr1
 
             if 1:
-
                 dfjz = dfjz.sort_values('datetime').reset_index(drop=True)
-
 
                 def recal(dfjz0, inv='1MS'):
                     grouper = pd.Grouper(key='datetime', freq=inv, closed='left')
@@ -842,7 +835,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                 ax1.plot(dfjz0['opt_jz'], label='new')
                 ax1.plot(dfjz0['raw_jz'], label='raw-pos_cal')
                 ax1.plot(dfjz0['portfolio_jz'], label='portfolio_jz')
-                ax1.vlines(dfjz0[dfjz0['interval_start'] == dfjz0['datetime']].index, 0.9, dfjz0['opt_jz'].max()+0.1, linestyles="dashed", linewidth=1.1, colors='b')
+                ax1.vlines(dfjz0[dfjz0['interval_start'] == dfjz0['datetime']].index, 0.9, dfjz0['opt_jz'].max() + 0.1, linestyles="dashed", linewidth=1.1, colors='b')
                 ax1.set_xticks(mk_df.index[::n_t], mk_df['datetime'].dt.strftime('-%m-%d')[::n_t], rotation=90)
                 ax1.grid()
                 ax1.legend()
@@ -851,7 +844,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                 ax2.plot(dfjz['opt_jz'], label='new')
                 ax2.plot(dfjz['raw_jz'], label='raw')
                 ax2.plot(dfjz['portfolio_jz'], label='portfolio_jz')
-                ax2.twinx().plot(100*(1-dfjz['opt_jz']/dfjz['opt_jz'].cummax()), label='mmd',alpha=0.35)
+                ax2.twinx().plot(100 * (1 - dfjz['opt_jz'] / dfjz['opt_jz'].cummax()), label='mmd', alpha=0.35)
                 ax2.set_xticks(mk_df.index[::n_t], mk_df['datetime'].dt.strftime('-%m-%d')[::n_t], rotation=90)
                 ax2.grid()
                 ax2.legend()
@@ -879,7 +872,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
                 fig.savefig(second_opt_config.get('plt_path'), dpi=500, bbox_inches='tight')
                 # plt.close()  # 【修复2026-09-03】直建 Figure 无 GUI/Tk 资源，无需 pyplot close
 
-    return dfjz, df_pos,res1
+    return dfjz, df_pos, res1
 
 
 def detect_direction_from_csv_path(csv_path: str) -> bool:
@@ -933,7 +926,6 @@ def setup_output_directory(base_dir: str) -> str:
 
 
 def read_strategy_names_from_csv(csv_path, direction="long", coin_name='', backtest_config: Dict = None) -> List[str]:
-
     logger.info(f"正在读取CSV文件: {csv_path}")
     df = pd.read_csv(csv_path)
     if 'coin_name' in df.columns:
@@ -1182,7 +1174,7 @@ def compute_portfolio_metrics_from_jz(
         metrics_dict={},
         is_plot=False,
         second_opt_config: Dict = None,
-) :
+):
     """计算组合指标（等权组合净值 -> metrics_from_jz + 策略间相关性）"""
     res00 = {
         'total_return': -999.0,
@@ -1199,14 +1191,13 @@ def compute_portfolio_metrics_from_jz(
     }
     try:
         mk_df = pd.DataFrame(mk_data_dict)
-        combined_jz, combined_pos,res_raw = eval_sec(jz_series_list, pos_series_list,
-                                             mk_data_dict, backtest_config,
-                                             is_plot, second_opt_config)
+        combined_jz, combined_pos, res_raw = eval_sec(jz_series_list, pos_series_list,
+                                                      mk_data_dict, backtest_config,
+                                                      is_plot, second_opt_config)
         jz_columns = [col for col in combined_jz.columns if col.startswith('strategy_') or ("&" in col)]
         if combined_jz['portfolio_jz'].isna().all() or len(combined_jz['portfolio_jz'].dropna()) < 2:
             logger.warning("组合净值数据不足，返回惩罚值")
             return res00
-
 
         portfolio_jz_series = combined_jz['portfolio_jz']
         portfolio_metrics_raw = metrics_from_jz(jz_series=portfolio_jz_series,
@@ -1217,30 +1208,26 @@ def compute_portfolio_metrics_from_jz(
                                                 annual_days=365,
                                                 )
 
-        def corr_func(per_jz0,per_pos0):
-
-
+        def corr_func(per_jz0, per_pos0):
 
             # 取上三角矩阵（不含对角线）的平均值
             correlation_matrix = per_jz0.pct_change().corr()
             mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
             avg_correlation = correlation_matrix.where(mask).stack().mean()
-            corr_jz=avg_correlation
-
+            corr_jz = avg_correlation
 
             correlation_matrix = per_pos0.pct_change().corr()
             mask = np.triu(np.ones_like(correlation_matrix, dtype=bool), k=1)
             avg_pos_correlation = correlation_matrix.where(mask).stack().mean()
             corr_pos = avg_pos_correlation
 
-
             return corr_jz, corr_pos
 
         if backtest_config['resample_rule']:
             all_pf = []
-            mmdlist=[]
-            rtnlist=[]
-            calmarlist=[]
+            mmdlist = []
+            rtnlist = []
+            calmarlist = []
             corr_jz_list = []
             corr_pos_list = []
             sl_list = []
@@ -1252,27 +1239,26 @@ def compute_portfolio_metrics_from_jz(
                 corr_jz, corr_pos = corr_func(combined_jz[jz_columns].loc[sub_df.index], combined_pos[jz_columns].loc[sub_df.index])
 
                 sub_metrics = metrics_from_jz(
-                                                jz_series=jz_per_df,
-                                                time_series=sub_df['datetime'],
-                                                strategy_name="portfolio",
-                                                rf=backtest_config['rf'],
-                                                time_start=None,
-                                                annual_days=365
-                                            )
+                    jz_series=jz_per_df,
+                    time_series=sub_df['datetime'],
+                    strategy_name="portfolio",
+                    rf=backtest_config['rf'],
+                    time_start=None,
+                    annual_days=365
+                )
 
                 calmar0 = sub_metrics['calmar比率']
                 mmd0 = sub_metrics['最大回撤%']
                 rtn0 = sub_metrics['累计收益率%']
                 # sl0 = sub_metrics['交易胜率%']
                 bar_sl0 = sub_metrics['bar胜率%']
-                sp = sub_metrics.get('sharpe比率', 0.0)*sub_metrics.get('累计收益率%', 0.0)/ sub_metrics.get('最大回撤%', 1.0) if sub_metrics.get('最大回撤%', 1.0) != 0 else 0.0
+                sp = sub_metrics.get('sharpe比率', 0.0) * sub_metrics.get('累计收益率%', 0.0) / sub_metrics.get('最大回撤%', 1.0) if sub_metrics.get('最大回撤%', 1.0) != 0 else 0.0
 
                 calmarlist.append(calmar0)
                 mmdlist.append(mmd0)
                 rtnlist.append(rtn0)
                 # sl_list.append(sl0)
                 bar_sl_list.append(bar_sl0)
-
 
                 sub_metrics['corr_jz'] = corr_jz
                 sub_metrics['corr_pos'] = corr_pos
@@ -1283,14 +1269,14 @@ def compute_portfolio_metrics_from_jz(
                 sub_metrics = {rf'{time_start.strftime("%y-%m-%d")}+{k}': v for k, v in sub_metrics.items() if k in ['累计收益率%', '最大回撤%']}
                 portfolio_metrics_raw.update(sub_metrics)
 
-        cl_genes =[]
+        cl_genes = []
         for clname in jz_columns:
             for cl2 in clname.split('&')[:2]:
                 for cl3 in cl2.split('|'):
                     cl_genes.append(cl3.split('^')[0])
-        portfolio_metrics_raw["基因多样性"] = 100*len(set(cl_genes))/len(cl_genes)
+        portfolio_metrics_raw["基因多样性"] = 100 * len(set(cl_genes)) / len(cl_genes)
 
-        corr_jz, corr_pos = corr_func(combined_jz[jz_columns],combined_pos[jz_columns])
+        corr_jz, corr_pos = corr_func(combined_jz[jz_columns], combined_pos[jz_columns])
         portfolio_metrics_raw['avg_correlation'] = corr_jz
         portfolio_metrics_raw['avg_pos_correlation'] = corr_pos
         portfolio_metrics_raw['mean_corr_pos'] = np.mean(corr_pos_list)
@@ -1303,21 +1289,25 @@ def compute_portfolio_metrics_from_jz(
 
         if metrics_dict:
             df_res = pd.DataFrame(metrics_dict.values())
-            res_min = df_res[[k for k in df_res.keys() if "+累计收益率%" in k ]].min().min()
-            sl_mean = df_res[[k for k in df_res.keys() if "1+交易胜率%" in k ]].mean().mean()
-            portfolio_metrics_raw["cl_min"] = res_min
-            portfolio_metrics_raw["sl_mean"] = sl_mean
+            for co in ['+分段corr一阶', '+分段corr方向', '+max_period_sum_rate', '+交易胜率%', '+交易次数', '+最大连续盈利次数', '+最大连续亏损次数', ]:
+                df_co_mean = df_res[[k for k in df_res.keys() if co in k]].mean()
+                if co == '+max_period_sum_rate':
+                    df_co_mean = np.abs(df_co_mean)
+                res0 = df_co_mean.to_dict()
+                # print(res0)
 
+                portfolio_metrics_raw.update(res0)
+            # print(list(portfolio_metrics_raw.keys()))
 
         result = {
-                'total_return': portfolio_metrics_raw.pop('累计收益率%', 0.0),
-                'annualized_return': portfolio_metrics_raw.pop('年化收益率%', 0.0),
-                'max_drawdown': portfolio_metrics_raw.pop('最大回撤%', 0.0),
-                'sharpe_ratio': portfolio_metrics_raw.pop('sharpe比率', 0.0),
-                'sortino_ratio': portfolio_metrics_raw.pop('sortino比率', 0.0),
-                'calmar_ratio': portfolio_metrics_raw.pop('calmar比率', 0.0),
-                'annualized_volatility': portfolio_metrics_raw.pop('年化波动率%', 0.0),
-                }
+            'total_return': portfolio_metrics_raw.pop('累计收益率%', 0.0),
+            'annualized_return': portfolio_metrics_raw.pop('年化收益率%', 0.0),
+            'max_drawdown': portfolio_metrics_raw.pop('最大回撤%', 0.0),
+            'sharpe_ratio': portfolio_metrics_raw.pop('sharpe比率', 0.0),
+            'sortino_ratio': portfolio_metrics_raw.pop('sortino比率', 0.0),
+            'calmar_ratio': portfolio_metrics_raw.pop('calmar比率', 0.0),
+            'annualized_volatility': portfolio_metrics_raw.pop('年化波动率%', 0.0),
+        }
         result = {**result, **portfolio_metrics_raw, 'stg_names': jz_columns, 'direction': backtest_config['direction_long']}
 
         return result
@@ -1328,8 +1318,9 @@ def compute_portfolio_metrics_from_jz(
         # 返回惩罚值
         return {}
 
+
 # ==================== 多目标优化问题 ====================
-def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict,second_opt_config):
+def _eval_portfolio_worker(selected_jz_series, selected_pos_series, metrics_dict, second_opt_config):
     """
     多进程 Worker 函数，负责执行真正的耗时组合计算
     行情/配置由 _init_eval_worker 在 worker 启动时一次性复制到 _EVAL_WORKER_CTX 常驻，
@@ -1348,7 +1339,6 @@ def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict,
             second_opt_config=second_opt_config
         )
 
-
         return True, portfolio_metrics
     except Exception as e:
         logger.error(f"Worker 内组合评估异常: {e},{traceback.format_exc()}")
@@ -1356,7 +1346,7 @@ def _eval_portfolio_worker(selected_jz_series, selected_pos_series,metrics_dict,
 
 
 # ==================== 主优化流程 ====================
-_EVAL_WORKER_CTX = {}   # 每个worker进程内的常驻数据：market_df/precomputed_data/backtest_config
+_EVAL_WORKER_CTX = {}  # 每个worker进程内的常驻数据：market_df/precomputed_data/backtest_config
 
 
 def _init_eval_worker(market_df, precomputed_data, backtest_config):
@@ -1368,35 +1358,35 @@ def _init_eval_worker(market_df, precomputed_data, backtest_config):
         "backtest_config": backtest_config,
     }
 
-def run_portfolio_optimization(
-    jz_data_dict: Dict[str, pd.Series],
-    backtest_config: Dict,
-    objectives_config: List[Dict],
-    save_cfg : Dict,
-    optimization_config: Dict,
-    n_select: int = 10,
-    output_dir: str = None,
-    pos_data_dict: Dict[str, pd.Series] = None,
-    metrics_data_dict: Dict[str, Dict] = None,
-    mk_data_dict=None,
-    SAVE_PATH: str = None,
-    num_processes=10
-):
 
-    logger.info("="*80)
+def run_portfolio_optimization(
+        jz_data_dict: Dict[str, pd.Series],
+        backtest_config: Dict,
+        objectives_config: List[Dict],
+        save_cfg: Dict,
+        optimization_config: Dict,
+        n_select: int = 10,
+        output_dir: str = None,
+        pos_data_dict: Dict[str, pd.Series] = None,
+        metrics_data_dict: Dict[str, Dict] = None,
+        mk_data_dict=None,
+        SAVE_PATH: str = None,
+        num_processes=10
+):
+    logger.info("=" * 80)
     logger.info("开始策略组合多目标优化")
     logger.info(f"候选策略数量: {len(jz_data_dict)}")
     logger.info(f"选择策略数量: {n_select}")
     logger.info(f"优化目标数量: {len(objectives_config)}")
     logger.info(f"优化代数: {optimization_config['n_generations']}")
     logger.info(f"种群大小: {optimization_config['population_size']}")
-    logger.info("="*80)
+    logger.info("=" * 80)
     eval_pool = None
     if num_processes and num_processes > 1:
         logger.info(f"正在创建评估进程池 (workers={num_processes})，initializer 常驻行情数据...")
         eval_pool = Pool(
             processes=num_processes,
-            initializer=_init_eval_worker,   # 行情/配置只发一次，worker 进程内常驻（V320 同款模式）
+            initializer=_init_eval_worker,  # 行情/配置只发一次，worker 进程内常驻（V320 同款模式）
             initargs=(mk_data_dict, None, backtest_config),
         )
 
@@ -1410,10 +1400,10 @@ def run_portfolio_optimization(
         metrics_data_dict=metrics_data_dict,
         mk_data_dict=mk_data_dict,
         save_dir_path=SAVE_PATH,
-        eval_pool = eval_pool
+        eval_pool=eval_pool
     )
-    if num_processes>0:
-        #初始化算法
+    if num_processes > 0:
+        # 初始化算法
         algorithm = NSGA2(
             pop_size=optimization_config['population_size'],
             sampling=FixedSizeBinarySampling(n_select=n_select),  # 使用固定大小采样
@@ -1462,11 +1452,11 @@ def run_portfolio_optimization(
         logger.info("开始运行NSGA-II优化算法...")
         try:
             res = minimize(
-                            problem,
-                            algorithm,
-                            termination,
-                            verbose=True
-                        )
+                problem,
+                algorithm,
+                termination,
+                verbose=True
+            )
             logger.info("优化完成!")
             logger.info(f"找到 {len(res.X)} 个Pareto最优解")
         finally:
@@ -1477,8 +1467,10 @@ def run_portfolio_optimization(
                 logger.info("评估进程池已关闭回收")
 
     if output_dir:
-        N = save_cfg.get('save_n',2)
+        N = save_cfg.get('save_n', 2)
         filter_list = save_cfg.get('save_filter_list')
+        long_filter_list = save_cfg.get('long_save_list', [])
+        short_filter_list = save_cfg.get('short_save_list', [])
         raw_results_path = problem.save_raw_path
         if os.path.exists(raw_results_path):
             try:
@@ -1486,27 +1478,25 @@ def run_portfolio_optimization(
 
                 if True:
                     df_all_results = pd.read_csv(raw_results_path)
-                    # print(df_all_results.tail())
-                    # exit()
 
-                    con0 = np.array([True]*len(df_all_results))
-                    for (c,v00) in filter_list:
+                    con0 = np.array([True] * len(df_all_results))
+                    for (c, v00) in filter_list:
 
                         if c in list(df_all_results.keys()):
                             con0 &= (df_all_results[c] > v00)
                         else:
-                            print(c,'err')
-
+                            print(c, 'err')
 
                     df_all_results0 = df_all_results[con0]
                     df00list = []
-                    for c in ['total_return','sharpe_ratio', 'sortino_ratio','calmar_ratio',
-                              '基因多样性', 'per_ret_mean', 'per_cm', 'bar_sl', '评分', 'sl_mean', ]:
+                    for c in long_filter_list:
                         df00 = df_all_results0.sort_values([c], ascending=True).tail(N)
+                        df00['label'] = c
                         df00list.append(df00)
-                    for c in ['max_drawdown','avg_correlation', 'avg_pos_correlation', 'mean_corr_pos',
-                              'mean_corr_jz', 'per_mmd_max', ]:
+
+                    for c in short_filter_list:
                         df00 = df_all_results0.sort_values([c], ascending=False).tail(N)
+                        df00['label'] = c
                         df00list.append(df00)
                     df_valid = pd.concat(df00list).reset_index(drop=True)
                     if len(df_valid) > 0:
@@ -1536,16 +1526,16 @@ def run_portfolio_optimization(
 # ==================== 主函数 ====================
 def print_objectives_config_summary(objectives_config: List[Dict]):
     """打印当前优化配置的摘要（原脚本通过 globals() 反查 OBJECTIVES_CONFIG_* 变量名，改为直接传参）"""
-    logger.info("="*80)
+    logger.info("=" * 80)
     logger.info("当前优化目标配置:")
-    logger.info("="*80)
+    logger.info("=" * 80)
 
     logger.info(f"优化目标数量: {len(objectives_config)}")
     for i, obj in enumerate(objectives_config, 1):
         direction_str = "最大化" if obj['direction'] < 0 else "最小化"
         logger.info(f"  目标{i}: {obj['name']:20s} | {direction_str:6s} | 权重: {obj.get('weight', 1.0)}")
 
-    logger.info("="*80)
+    logger.info("=" * 80)
 
 
 def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
@@ -1553,44 +1543,44 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
     主流程（optimize 模式）：读CSV -> 批量回测 -> NSGA-II组合优化 -> top_5
     （适配：CSV_FILE_PATH/CHOOSE_N/OUTPUT_DIR/MK_DATA_PATHS/BACKTEST_CONFIG 等全局变量全部改由 config 提供）
     """
-    logger.info("="*80)
+    logger.info("=" * 80)
     logger.info("策略组合优化选择脚本启动")
     logger.info(f"品种: {code_id}  方向: {direction}")
     logger.info("从N个策略中选择X个策略的组合进行优化")
-    logger.info("="*80)
+    logger.info("=" * 80)
 
     # 打印当前优化配置
     print_objectives_config_summary(config["objectives_config"])
     # 创建输出目录
     output_dir = config["output_dir"]
-    look_in_pp= config["look_in_dir"]
-    save_label= config["save_label"]
+    look_in_pp = config["look_in_dir"]
+    save_label = config["save_label"]
 
     m_list = config["m_list"]
 
     freq = config["frequency"]
     choose_n = config["choose_n"]
     label_save = config["objectives_config"][0].get('name')
-    SAVE_PATH = os.path.join(output_dir,f"{freq}-{label_save}", f'{freq}-{direction}-{code_id}-{choose_n}')
+    SAVE_PATH = os.path.join(output_dir, f"{freq}-{label_save}", f'{freq}-{direction}-{code_id}-{choose_n}')
     os.makedirs(SAVE_PATH, exist_ok=True)
     try:
         all_df = []
         for csv_path0 in look_in_pp:
-            csv_path = csv_path0.replace("GCmain",code_id)
+            csv_path = csv_path0.replace("GCmain", code_id)
             # csv_path = csv_path0.replace('long',direction)
 
             logger.info(f"正在读取CSV文件: {csv_path}")
             df = pd.read_csv(csv_path)
 
-            df = df.sort_values( '累计收益率%', ascending=True)
+            df = df.sort_values('累计收益率%', ascending=True)
             # df = df[['策略名称', 'first_bar', 'end_bar', '累计收益率%', '年化收益率%']]
-            # df['direction'] = df['策略名称'].apply(lambda x :x.split("&")[-1])
+            df['direction'] = df['direction'] if 'direction' in df.columns else df['策略名称'].apply(lambda x: x.split("&")[-1])
             # df["策略名称"] = df['策略名称'].apply(lambda x :"&".join(x.split("&")[:-1]))
             # df['f_name'] = df['策略名称'].apply(lambda x :x.split("&")[0])
             # df['f_name_period'] = df['f_name'].apply(lambda x :x.split("^")[1])
             # df['f_name_style'] = df['f_name'].apply(lambda x :x.split("^")[-1])
 
-            if save_label=='all':
+            if save_label == 'all':
                 df = df
             else:
                 df = df[df['f_name'].str.startswith(save_label)].copy()
@@ -1667,17 +1657,17 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         #                                                                             m_list=m_list
         #                                                                         )
         (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_batch_single_stg(
-                                                                                    code_id=code_id,
-                                                                                    start=start_date,
-                                                                                    end=end_date,
-                                                                                    market_data_paths=config["mk_data_paths"],
-                                                                                    decoded_params=strategy_names,
-                                                                                    stg_name_list_cfg=strategy_config,
-                                                                                    backtest_config=backtest_cfg,
-                                                                                    m_list=m_list,
-                                                                                    cpu_n=20
+            code_id=code_id,
+            start=start_date,
+            end=end_date,
+            market_data_paths=config["mk_data_paths"],
+            decoded_params=strategy_names,
+            stg_name_list_cfg=strategy_config,
+            backtest_config=backtest_cfg,
+            m_list=m_list,
+            cpu_n=config.get("num_processes"),
 
-                                                                                )
+        )
 
         logger.info(f"批量回测完成，成功回测 {len(all_stg_names)} 个策略")
         all_metrics_dict = {v['策略名称']: v for v in all_metrics}
@@ -1694,7 +1684,6 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
     mk_data_dict = {k0: v0 for k0, v0 in all_jz_df.to_dict().items() if k0 in ['datetime', 'open', 'high', 'low', 'close', 'volume', ]}
     jz_data_dict = {}
     pos_data_dict = {}
-
 
     for i, stg_name in enumerate(all_stg_names):
         # 净值序列
@@ -1729,21 +1718,21 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
     # 7. 运行多目标优化
     try:
-        df_valid = run_portfolio_optimization(     jz_data_dict=jz_data_dict,
-                                                pos_data_dict=pos_data_dict,
-                                                backtest_config=backtest_cfg,
-                                                objectives_config=config["objectives_config"],
-                                                save_cfg = config["save_cfg"],
-                                                optimization_config=config["optimization_config"],
-                                                n_select=max(2, actual_choose_n),
-                                                output_dir=output_dir,
-                                                metrics_data_dict=metrics_data_dict,
-                                                mk_data_dict=mk_data_dict,
-                                                SAVE_PATH=SAVE_PATH,
-                                                num_processes=config.get("num_processes"),
-                                            )
+        df_valid = run_portfolio_optimization(jz_data_dict=jz_data_dict,
+                                              pos_data_dict=pos_data_dict,
+                                              backtest_config=backtest_cfg,
+                                              objectives_config=config["objectives_config"],
+                                              save_cfg=config["save_cfg"],
+                                              optimization_config=config["optimization_config"],
+                                              n_select=max(2, actual_choose_n),
+                                              output_dir=output_dir,
+                                              metrics_data_dict=metrics_data_dict,
+                                              mk_data_dict=mk_data_dict,
+                                              SAVE_PATH=SAVE_PATH,
+                                              num_processes=config.get("num_processes"),
+                                              )
 
-        def parse_to_g_df(df, inv0,  coin_name, direction,metrics_dict={}):
+        def parse_to_g_df(df, inv0, coin_name, direction, metrics_dict={}):
             import ast
 
             ACCOUNT_ID = "acc-003"  # account_id 固定占位值（另有用途）
@@ -1752,12 +1741,12 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
 
             # 组合级指标列 = 原表全部列，去掉 stg_names（其内容已拆到每行 cl_name）
             metric_cols = [c for c in df.columns if c != "stg_names"]
-            if direction=='long':
-                CL_CANSHU ="[1,1]"
-            elif direction=='short':
-                CL_CANSHU ="[1,-1]"
+            if direction == 'long':
+                CL_CANSHU = "[1,1]"
+            elif direction == 'short':
+                CL_CANSHU = "[1,-1]"
             else:
-                CL_CANSHU ="[1,1]"
+                CL_CANSHU = "[1,1]"
             rows = []
             for ixx, combo in df.iterrows():
                 group = GROUP_FMT.format(ixx + 1)
@@ -1779,14 +1768,12 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
                         })
                     except Exception as e:
                         print(stg)
-                        print(e,traceback.format_exc())
+                        print(e, traceback.format_exc())
             out = pd.DataFrame(rows)
             return out
 
-
         if df_valid.empty:
             return
-
 
         out_df = parse_to_g_df(df_valid, freq, code_id, direction, metrics_dict=metrics_data_dict)
         out_df_path = os.path.join(SAVE_PATH, f'实盘参数_group_results.csv')
@@ -1796,8 +1783,9 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         import ast
         for i, combo in df_valid.iterrows():
             second_opt_config["opt_lable"] = rf"{i}-{freq}-{code_id}-{direction}"
-            os.makedirs(os.path.join(SAVE_PATH,"plt_show"), exist_ok=True)
-            second_opt_config["plt_path"] = os.path.join(SAVE_PATH,"plt_show",f"{i}-{freq}-{code_id}-{direction}.png")
+            label0 = combo['label']
+            os.makedirs(os.path.join(SAVE_PATH, "plt_show"), exist_ok=True)
+            second_opt_config["plt_path"] = os.path.join(SAVE_PATH, "plt_show", f"{label0}-{i}-{freq}-{code_id}-{direction}.png")
             selected_names = ast.literal_eval(combo["stg_names"])
             backtest_config['direction_long'] = (direction == 'long')
             backtest_config["resample_rule"] = "1MS"
@@ -1807,21 +1795,20 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
             metrics_dict = {name: metrics_data_dict[name] for name in selected_names} if metrics_data_dict else {}
             # 计算组合指标
             portfolio_metrics = compute_portfolio_metrics_from_jz(
-                                            selected_jz_series,
-                                            selected_pos_series,
-                                            mk_data_dict,
-                                            backtest_config,
-                                            metrics_dict,
-                                            is_plot = True,
-                                            second_opt_config = second_opt_config,
-                                        )
+                selected_jz_series,
+                selected_pos_series,
+                mk_data_dict,
+                backtest_config,
+                metrics_dict,
+                is_plot=True,
+                second_opt_config=second_opt_config,
+            )
 
             print(portfolio_metrics)
 
     except Exception as e:
         logger.error(f"优化过程出错: {e}")
         logger.error(traceback.format_exc())
-
 
 
 # ==================== 总入口 ====================
@@ -1858,7 +1845,6 @@ def run_main(config: dict):
             main(config, code_id, direction)
 
 
-
 if __name__ == "__main__":
     # all_df_list = []
     # for a,ba,c in os.walk(rf"C:\Users\Administrator\Desktop\entries_results"):
@@ -1872,9 +1858,9 @@ if __name__ == "__main__":
     # print(df)
     # exit()
 
-    code_ids = ["GCmain","SImain","CLmain", "HGmain","ESmain", "NQmain",
-                "ZLmain","ZWmain","ZSmain", "ZMmain",# "ZCmain",
-    ][:]
+    code_ids = ["CLmain","SImain","GCmain",   "HGmain", "NQmain",
+                "ZLmain", "ZWmain", "ZSmain", "ZMmain",  # "ZCmain","ESmain",
+                ][:4]
 
     if 1:
         frequency = "15min"
@@ -1884,62 +1870,63 @@ if __name__ == "__main__":
             "jz_mode": "d",  # 净值模式
             "resample_rule": "1MS",  # 重采样规则
             "direction_long": False,  # 运行时自动检测/按 direction 覆盖
-            "start_date": datetime(2026, 1, 1 ,),
-            "end_date": datetime(2026, 11, 3,),
+            "start_date": datetime(2026, 5, 1, ),
+            "end_date": datetime(2026, 11, 25, ),
         }
         s_label = "all"
-        r_dir = r'new_func.'
+        r_dir = r'因子工程.测试文档.'
         sys.path.append(rf"D:\nick01\stg_multi_factor_nick\因子工程")
         m_list = [
-            #   f"{r_dir}filter_pool",
-              # f"{r_dir}factor_pool_channel",
-              # f"{r_dir}factor_pool_channel_V2",
 
-            # f"因子工程.exit_pool_2",
-                f"cal_func.exit_pool_2",
-              f"因子工程.filter_pool",
-              f"因子工程.factor_pool_channel_V2",
-                ]
+            f"{r_dir}exit_pool_2",
+            f"{r_dir}filter_pool",
+            f"{r_dir}factor_pool_channel_V2_raw",
+        ]
         config = {
             "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
-            "m_list" : m_list,
-            "save_label":s_label,
+            "m_list": m_list,
+            "save_label": s_label,
             "backtest_config": backtest_config,
-            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
-            "frequency":frequency,
+            "frequency": frequency,
             # 方向
             "code_ids": code_ids[:],
             "directions": ["long", "short"][:],
 
             "choose_n": 10,
-            "num_processes": 20, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
+            "num_processes": 15,  # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
             "optimization_config": {
                 "population_size": 100,  # 种群大小
                 "n_generations": 100,  # 迭代代数
                 "crossover_prob": 0.6,  # 交叉概率
                 "mutation_prob": 0.4,  # 变异概率
             },
-
+            # '2026-05-01+交易胜率%', '2026-06-01+交易胜率%', '2026-07-01+交易胜率%', '2026-08-01+交易胜率%', '2026-09-01+交易胜率%', '2026-10-01+交易胜率%',
+            # '+分段corr一阶', '+分段corr方向', '+max_period_sum_rate', '+交易胜率%', '+最大连续盈利次数', '+最大连续亏损次数',
             "objectives_config": [
+                {'name': '26-11-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
                 {'name': '26-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
                 {'name': '26-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': '26-08-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'per_cm', 'direction': -1, 'weight': 2.0},  # 评分
-                {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
-                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
-                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
+                # {'name': '2026-11-01+最大连续盈利次数', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': '2026-11-01+最大连续亏损次数', 'direction': 1, 'weight': 1.0},  # 评分
+                {'name': '2026-11-01+交易胜率%', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': '2026-10-01+交易次数', 'direction': -1, 'weight': 1.0},  # 评分
+                {'name': '2026-11-01+max_period_sum_rate', 'direction': 1, 'weight': 1.0},  # 评分
+
+                # {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
+                # {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+
+
+                # {'name': '2026-10-01+最大连续亏损次数', 'direction': 1, 'weight': 1.0},  # 评分
+
             ],
 
             # 本次运行的品种 ×
-            'save_cfg': {'save_n': 4,
-                         "save_filter_list":[('26-07-01+累计收益率%',-0.1), ('26-08-01+累计收益率%',-0.1), ('26-09-01+累计收益率%',-0.1),('26-10-01+累计收益率%',-0.1),],
+            'save_cfg': {'save_n': 3,
+                         "save_filter_list": [ ('26-09-01+累计收益率%', -0.51), ('26-10-01+累计收益率%', -0.51), ('26-11-01+累计收益率%', -0.51) ],
+                         "long_save_list": ['total_return', 'calmar_ratio', 'sharpe_ratio', 'per_cm', '2026-11-01+交易胜率%', '2026-11-01+最大连续盈利次数', ],
+                         "short_save_list": ['max_drawdown', 'avg_correlation', 'avg_pos_correlation', 'per_mmd_max', '2026-11-01+最大连续亏损次数', ],
                          },
 
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop-NEW\15min\二次组合策略结果-{s_label}",
 
             "second_opt_config": {
                 "func_name": "second_opt_num_updn",
@@ -1950,126 +1937,46 @@ if __name__ == "__main__":
                 "fees_raw": 0.0008,
             },
 
-
         }
+
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\二次组合策略结果", }}
         run_main(config)
 
-        config = {
-            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
-            "m_list" : m_list,
-            "save_label":s_label,
-            "backtest_config": backtest_config,
-            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
-            "frequency":frequency,
-            # 方向
-            "code_ids": code_ids[:],
-            "directions": ["long", "short"][:],
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\二次组合策略结果", }}
+        run_main(config)
 
-            "choose_n": 10,
-            "num_processes": 20, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
-            "optimization_config": {
-                "population_size": 100,  # 种群大小
-                "n_generations": 100,  # 迭代代数
-                "crossover_prob": 0.6,  # 交叉概率
-                "mutation_prob": 0.4,  # 变异概率
-            },
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\二次组合策略结果", }}
+        run_main(config)
 
-            "objectives_config": [
-                {'name': '26-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
-                {'name': '26-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': '26-08-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'per_cm', 'direction': -1, 'weight': 2.0},  # 评分
-                {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
-                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
-                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
-            ],
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\二次组合策略结果", }}
+        run_main(config)
 
-            # 本次运行的品种 ×
-            'save_cfg': {'save_n': 4,
-                         "save_filter_list":[('26-07-01+累计收益率%',-0.1), ('26-08-01+累计收益率%',-0.1), ('26-09-01+累计收益率%',-0.1),('26-10-01+累计收益率%',-0.1),],
-                         },
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\二次组合策略结果", }}
+        run_main(config)
 
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\二次组合策略结果-{s_label}",
-
-            # "look_in_dir": [
-            #     fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-long-多stop\optimization_GCmain\raw_evaluation_cache_filter_end.csv",
-            #     fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-short-多stop\optimization_GCmain\raw_evaluation_cache_filter_end.csv",
-            # ],
-            # "output_dir":   rf"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1-二次组合策略结果-{s_label}",
-
-            "second_opt_config": {
-                "func_name": "second_opt_num_updn",
-                "opt_lable": "second_opt_num_updn",
-                "N1": 200,
-                "param_grid": [[0.1, 0.1]],
-                "fees_new": 0.0008,
-                "fees_raw": 0.0008,
-            },
-
-
-        }
+        config = {**config, **{
+            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\二次组合策略结果", }}
         run_main(config)
 
 
-        config = {
-            "recheck_is_plot": True,  # 复检时是否弹出二次优化对比图
-            "m_list" : m_list,
-            "save_label":s_label,
-            "backtest_config": backtest_config,
-            "recheck_cl_path": r"D:\nick01\stg_multi_factor_nick\全流程运行result_data\二次组合策略结果",
-            "frequency":frequency,
-            # 方向
-            "code_ids": code_ids[:],
-            "directions": ["long", "short"][:],
-
-            "choose_n": 10,
-            "num_processes": 20, # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
-            "optimization_config": {
-                "population_size": 100,  # 种群大小
-                "n_generations": 100,  # 迭代代数
-                "crossover_prob": 0.6,  # 交叉概率
-                "mutation_prob": 0.4,  # 变异概率
-            },
-
-            "objectives_config": [
-                {'name': '26-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
-                {'name': '26-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': '26-08-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
-                {'name': 'per_cm', 'direction': -1, 'weight': 2.0},  # 评分
-                {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 评分
-                {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
-                {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
-                # {'name': 'per_mmd_max', 'direction': 1, 'weight': 1.0},  # 评分
-                # {'name': 'per_ret_mean', 'direction': -1, 'weight': 1.0},  # 评分
-            ],
-
-            # 本次运行的品种 ×
-            'save_cfg': {'save_n': 4,
-                         "save_filter_list":[('26-07-01+累计收益率%',-0.1), ('26-08-01+累计收益率%',-0.1), ('26-09-01+累计收益率%',-0.1),('26-10-01+累计收益率%',-0.1),],
-                         },
-
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"],
-            "output_dir":   rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit_pro-NEW\15min\二次组合策略结果-{s_label}",
-
-            # "look_in_dir": [
-            #     fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-long-多stop\optimization_GCmain\raw_evaluation_cache_filter_end.csv",
-            #     fr"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1_jzmode-d-2026-07-01_2026-10-20-short-多stop\optimization_GCmain\raw_evaluation_cache_filter_end.csv",
-            # ],
-            # "output_dir":   rf"D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new\滚动信号结果-15min-寻优策略new\roll-2_s-3_e-1-二次组合策略结果-{s_label}",
-
-            "second_opt_config": {
-                "func_name": "second_opt_num_updn",
-                "opt_lable": "second_opt_num_updn",
-                "N1": 200,
-                "param_grid": [[0.1, 0.1]],
-                "fees_new": 0.0008,
-                "fees_raw": 0.0008,
-            },
 
 
-        }
-        run_main(config)
+
 

@@ -134,14 +134,20 @@ def _run_one_ns_diy(config: dict, Ns):
 
     winlabel0 = diy_cfg["winlabel0"]
     roll_signal_path = diy_cfg["roll_signal_path"]
+    roll_filter_path = diy_cfg["roll_filter_path"]
     for symbol_id in code_ids:
 
         try:
-            all_filter_list = []
-            for k, cfg00 in {**demo_mom_short, **demo_mom_long, **demo_trend, **demo_std, **demo_vol}.items():
-                all_filter_list.extend(generate_signal_ids(k, cfg00))
-            long_filter_list = all_filter_list
-            short_filter_list = all_filter_list
+            filter_path = roll_filter_path.replace('GCmain',symbol_id)
+            df = pd.read_csv(filter_path)
+            df['direction'] = df['策略名称'].apply(lambda x:x.split("&")[-1])
+            df['signal_func'] = df['策略名称'].apply(lambda x:x.split("&")[0] )
+            long_filter_list = df[df['direction'] == 'long']['signal_func'].tolist()
+            long_filter_list = list(set(long_filter_list))
+            short_filter_list = df[df['direction'] == 'short']['signal_func'].tolist()
+            short_filter_list = list(set(short_filter_list))
+
+
             signal_path = roll_signal_path.replace('GCmain',symbol_id)
             df = pd.read_csv(signal_path)
             df = df.drop_duplicates('策略名称')
@@ -317,6 +323,7 @@ if __name__ == "__main__":
     long_mtc_dict0 = {"累计收益率%": 10,
                       "2026-09-01+总收益率%": 1,
                       "2026-10-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
+                      "2026-11-01+总收益率%": 1,
                       '最大回撤%': -6,
                       '交易胜率%': 45,
                       '盈亏比': 1.5,
@@ -325,6 +332,7 @@ if __name__ == "__main__":
     short_mtc_dict0 = {"累计收益率%": 10,
                        "2026-09-01+总收益率%": 1,
                        "2026-10-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
+                       "2026-11-01+总收益率%": 1,
                        '最大回撤%': -6,
                        '交易胜率%': 45,
                        '盈亏比': 1.5,
@@ -342,18 +350,19 @@ if __name__ == "__main__":
         short_mtc_dict[symbol] = short_mtc_dict0
 
     if 1:
+        sys.path.append(rf"D:\nick01\stg_multi_factor_nick\因子工程")
         config = {
             # 优化回测时间范围
             "start": datetime(2026, 1, 1),
-            "end": datetime(2026, 10, 30),
+            "end": datetime(2026, 11, 15),
             "cpu_n":18,
             # ==================== diy 路径配置（main_all_in_one_diy） ====================
-            # "m_list" : [f"cal_func.nick_filter_pool", f"cal_func.entry_pool1", f"cal_func.exit_pool_2"], #filter_pool_diy_all
-            "m_list" : [f"new_func.filter_pool", f"new_func.factor_pool_channel", f"new_func.exit_pool_2"], #filter_pool_diy_all
+            "m_list" : [f"因子工程.测试文档.filter_pool", f"因子工程.测试文档.factor_pool_channel_V2_raw", f"因子工程.测试文档.exit_pool_2"], #filter_pool_diy_all
             "diy": {
                 "label_str": "寻优策略new", 
                 "winlabel0": "2026-07-01_2026-10-20",  # 回测窗口标签（也用于输出目录名）
-                "roll_signal_path": rf'D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-trailing_stop_profit_pro-10month\15min\entries_results\GCmain_15min_entries_20260701_20261020_5_1_全量滚动窗口筛选结果.csv',  # 信号快照CSV根目录
+                "roll_signal_path": rf'D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW\15min\entries_results\GCmain_15min_entries_20260701_20261030_4_1_全量滚动窗口筛选结果.csv',  # 信号快照CSV根目录
+                "roll_filter_path": rf'D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-filter-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv',  # 信号快照CSV根目录
                 "tp_range": (20, 81, 10),  # low_tp/high_tp 生成范围 range(lo, hi, step)
             },
             "out_dir_base": r'D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new',
@@ -366,7 +375,7 @@ if __name__ == "__main__":
             # 本次运行的品种
             "code_ids": all_symbols[:],
 
-            "ns_list": [(2, 3, 1)][:],
+            "ns_list": [(2, 2, 1)][:],
             "run_l_s": [True,True],   # [是否跑long, 是否跑short]
 
             # ==================== 回测配置 ====================
@@ -382,14 +391,14 @@ if __name__ == "__main__":
 
             # ==================== 优化配置 ====================
             "optimization_config": {
-                "population_size": 1000,
-                "n_generations": 800,
+                "population_size": 800,
+                "n_generations": 200,
             },
 
             "long_mtc_dict":long_mtc_dict,
             "short_mtc_dict":short_mtc_dict,
             "save_raw_force_filter_config": {
-                                                "累计收益率%": 15,
+                                                "累计收益率%": 10,
                                                  '最大回撤%': -6,
                                                  '交易胜率%': 45,
                                                  '盈亏比': 1.5,

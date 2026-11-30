@@ -299,138 +299,48 @@ if True:
 
 # ============== 移动止损出场 ==============
 if True:
+
+    all_params_exit['trailing_stop'] = {'N1': ["arange", [40, 101, 30]], 'F2': ["arange", [3.5, 4.1, 0.5]]}
     @njit
-    def _ts_numba(
-            entry_signal_arr: np.ndarray,
-            close_arr: np.ndarray,
-            upper_band: np.ndarray,
-            lower_band: np.ndarray,
-            upper_band_for_raise_stop_loss: np.ndarray,
-            lower_band_for_raise_stop_loss: np.ndarray,
-            ignore_new_entry: bool,
-    ) -> np.ndarray:
-        """
-        移动止损出场
-        """
-        # 初始化出场信号 exit_signals 和状态变量
+    def _ts_numba_base(entry_signal_arr, exit_signal_arr, close_arr, upper_band, lower_band, ignore_new_entry):
         len_array = len(entry_signal_arr)
         exit_signals = np.zeros(len_array, dtype=np.bool_)
-        exit_signals[0] = True  # 初始化第一个时间点的 exit_signals 为 True
-        current_position = 0  # 当前持仓
-        current_stop = 0.0  # 当前止损价
-        entry_price = 0.0  # 入场价
-        activation_price = 0.0  # 触发价
-
+        current_position = 0
+        current_stop = 0.0
         for i in range(len_array):
-            current_signal = entry_signal_arr[i]
+            current_entry = entry_signal_arr[i]
+            current_exit = exit_signal_arr[i]
             current_price = close_arr[i]
-
-            # --- 出场判断 ---
             if current_position == 1:
                 current_stop = max(lower_band[i], current_stop)
-                if current_price <= current_stop:
+                if current_price <= current_stop or current_exit == -1:
                     current_position = 0
                     exit_signals[i] = True
-                elif current_price >= activation_price:
-                    current_stop = max(entry_price, current_stop)
-                # if (current_price >= activation_price) and (close.pct(1)>0.2):
-                #     entry_price = entry_price*(1+ close.pct(1)*0.1)
-                #     current_stop = max(entry_price, current_stop)
             elif current_position == -1:
                 current_stop = min(upper_band[i], current_stop)
-                if current_price >= current_stop:
+                if current_price >= current_stop or current_exit == 1:
                     current_position = 0
                     exit_signals[i] = True
-                elif current_price <= activation_price:
-                    current_stop = min(entry_price, current_stop)
-
-            # --- 入场判断 ---
-            if current_signal == 1 and (current_position != 1 or not ignore_new_entry):
+            if current_entry == 1 and (current_position != 1 or not ignore_new_entry):
                 current_position = 1
                 current_stop = lower_band[i]
-                entry_price = current_price
-                activation_price = upper_band_for_raise_stop_loss[i]
-            elif current_signal == -1 and (current_position != -1 or not ignore_new_entry):
+            elif current_entry == -1 and (current_position != -1 or not ignore_new_entry):
                 current_position = -1
                 current_stop = upper_band[i]
-                entry_price = current_price
-                activation_price = lower_band_for_raise_stop_loss[i]
-
         return exit_signals
 
-
-    @njit
-    def _ts_numba_base(
-            entry_signal_arr: np.ndarray,
-            exit_signal_arr: np.ndarray,
-            close_arr: np.ndarray,
-            upper_band: np.ndarray,
-            lower_band: np.ndarray,
-            ignore_new_entry: bool,
-    ) -> np.ndarray:
-        """
-        移动止损出场
-        """
-        # 初始化出场信号 exit_signals 和状态变量
-        len_array = len(entry_signal_arr)
-        exit_signals = np.zeros(len_array, dtype=np.bool_)
-        exit_price_arr = np.zeros(len_array, dtype=np.float64)
-        exit_signals[0] = True  # 初始化第一个时间点的 exit_signals 为 True
-        current_position = 0  # 当前持仓
-        current_stop = 0.0  # 当前止损价
-
-        for i in range(len_array):
-            current_signal = entry_signal_arr[i]
-            ind_exit_signal = exit_signal_arr[i]
-            current_price = close_arr[i]
-
-            # --- 出场判断 ---
-            if current_position == 1:
-                current_stop = max(lower_band[i], current_stop)
-                if (current_price < current_stop) | (ind_exit_signal < 0):
-                    current_position = 0
-                    exit_signals[i] = True
-
-            elif current_position == -1:
-                current_stop = min(upper_band[i], current_stop)
-                if (current_price >= current_stop) | (ind_exit_signal > 0):
-                    current_position = 0
-                    exit_signals[i] = True
-            else:
-                current_stop = current_price
-
-            exit_price_arr[i] = current_stop
-
-            # --- 入场判断 ---
-            if current_signal >0 and (current_position != 1 or not ignore_new_entry):
-                current_position = 1
-                current_stop = lower_band[i]
-            elif current_signal <0 and (current_position != -1 or not ignore_new_entry):
-                current_position = -1
-                current_stop = upper_band[i]
-
-        return exit_signals
-
-    all_params_exit['trailing_stop'] = {'N1': [30, 100, 30], 'N2': [2.0, 4.1, 0.5]}
-    def trailing_stop(
-            market_df: pd.DataFrame,
-            N1: int = 34,  # atr_length
-            N2: float = 3.5,  # atr_mult
-    ) -> np.ndarray:
-        """
-        计算移动止损出场
-
-        参数说明：
-            entry_signal_arr: 入场信号，一维数组
-            high_arr: 最高价，一维数组
-            low_arr: 最低价，一维数组
-            close_arr: 收盘价，一维数组
-            ignore_new_entry: 当存在持仓时，是否根据同向新开仓条件更新出场条件
-            atr_length: ATR 计算长度
-            atr_mult: ATR 乘数
-
-        返回：exit_signals，一维数组，满足出场条件时为 True，否则为 False
-        """
+    def trailing_stop(market_df, N1=34, F2=3.5, B3=True):
+        def _compute_trailing_stop_bounds(atr_arr, close_arr, price_for_compute_upper, price_for_compute_lower, atr_mult_upper, atr_mult_lower):
+            upper_price = np.where(price_for_compute_upper < close_arr, close_arr, price_for_compute_upper)
+            lower_price = np.where(price_for_compute_lower > close_arr, close_arr, price_for_compute_lower)
+            upper_band = upper_price + atr_arr * atr_mult_upper
+            lower_band = lower_price - atr_arr * atr_mult_lower
+            isnan_atr = np.isnan(atr_arr)
+            isnan_atr_or_upper = isnan_atr | np.isnan(upper_price)
+            isnan_atr_or_lower = isnan_atr | np.isnan(lower_price)
+            upper_band[isnan_atr_or_upper] = np.inf
+            lower_band[isnan_atr_or_lower] = -np.inf
+            return upper_band, lower_band
 
         high_arr = market_df['high'].values
         low_arr = market_df['low'].values
@@ -438,29 +348,39 @@ if True:
         entry_signal_arr = market_df['entry_signal'].values
         exit_signal_arr = market_df['exit_signal'].values
         atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
+        ub, lb = _compute_trailing_stop_bounds(atr_arr, close_arr, close_arr, close_arr, F2, F2)
+        exit_signals = _ts_numba_base(entry_signal_arr, exit_signal_arr, close_arr, ub, lb, B3)
+        return {"price^signal_bool": exit_signals, "price^upper_band": ub, "price^lower_band": lb}
 
-        # 计算移动止损价
-        ub, lb = _compute_trailing_stop_bounds(
-            atr_arr=atr_arr,
-            close_arr=close_arr,
-            price_for_compute_upper=close_arr,
-            price_for_compute_lower=close_arr,
-            atr_mult=N2
-        )
+    def trailing_stop_pro(market_df, N1=34, F2=3.5, B3=True):
+        def _compute_trailing_stop_bounds(atr_arr, close_arr, price_for_compute_upper, price_for_compute_lower, atr_mult_upper, atr_mult_lower):
+            upper_price = np.where(price_for_compute_upper < close_arr, close_arr, price_for_compute_upper)
+            lower_price = np.where(price_for_compute_lower > close_arr, close_arr, price_for_compute_lower)
+            upper_band = upper_price + atr_arr * atr_mult_upper
+            lower_band = lower_price - atr_arr * atr_mult_lower
+            isnan_atr = np.isnan(atr_arr)
+            isnan_atr_or_upper = isnan_atr | np.isnan(upper_price)
+            isnan_atr_or_lower = isnan_atr | np.isnan(lower_price)
+            upper_band[isnan_atr_or_upper] = np.inf
+            lower_band[isnan_atr_or_lower] = -np.inf
+            return upper_band, lower_band
 
+        high_arr = market_df['high'].values
+        low_arr = market_df['low'].values
+        close_arr = market_df['close'].values
+        entry_signal_arr = market_df['entry_signal'].values
+        exit_signal_arr = market_df['exit_signal'].values
+        atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
+        up, dn = _compute_trailing_stop_bounds(atr_arr, close_arr, close_arr, close_arr, F2, F2)
+        diff_atr = diff_numpy(atr_arr, 5)
+        if B3:
+            dn = dn + diff_atr
+        else:
+            up = up - diff_atr
+        exit_signals = _ts_numba_base(entry_signal_arr, exit_signal_arr, close_arr, up, dn, B3)
+        return {"price^signal_bool": exit_signals, "price^upper_band": up, "price^lower_band": dn}
 
-        exit_signals = _ts_numba_base(
-            entry_signal_arr=entry_signal_arr,
-            exit_signal_arr=exit_signal_arr,
-            close_arr=close_arr,
-            upper_band=ub,
-            lower_band=lb,
-            ignore_new_entry=True
-        )
-
-        return exit_signals
-
-
+    all_params_exit['trailing_stop_profit'] = {'N1': ["arange", [40, 101, 30]], 'F2': ["arange", [3.5, 4.6, 0.5]], 'F3': ["arange", [4.0, 4.1, 0.5]]}
     @njit
     def _ts_numba_base_stop_profit(
             entry_signal_arr: np.ndarray,
@@ -505,13 +425,11 @@ if True:
         return exit_signals
 
 
-
-    all_params_exit['trailing_stop_profit'] = {'N1': [30, 100, 30], 'N2': [2.0, 4.1, 0.5], 'N3': [2.0, 4.1, 0.5]}
     def trailing_stop_profit(
             market_df: pd.DataFrame,
             N1: int = 34,  # atr_length
-            N2: float = 3.5,  # atr_mult
-            N3: float = 3.5,  # atr_mult
+            F2: float = 3.5,  # atr_mult
+            F3: float = 3.5,  # atr_mult
     ) -> np.ndarray:
         """
         计算移动止损出场
@@ -528,6 +446,33 @@ if True:
         返回：exit_signals，一维数组，满足出场条件时为 True，否则为 False
         """
 
+        def _compute_trailing_stop_bounds_2(
+                atr_arr: np.ndarray,
+                close_arr: np.ndarray,
+                price_for_compute_upper: np.ndarray,
+                price_for_compute_lower: np.ndarray,
+                atr_mult: float,
+                atr_mult2: float,
+        ) -> Tuple[np.ndarray, np.ndarray]:
+            """
+            计算移动止损价和抬升止损价的激活价格
+            """
+            # 计算 ATR
+            # 修正移动止损价（确保第一根入场bar不会立马触发移动止损）
+            price_for_compute_upper = np.where(price_for_compute_upper < close_arr, close_arr, price_for_compute_upper)
+            price_for_compute_lower = np.where(price_for_compute_lower > close_arr, close_arr, price_for_compute_lower)
+            # 计算移动止损价
+            upper_band = price_for_compute_upper + atr_arr * atr_mult
+            lower_band = price_for_compute_lower - atr_arr * atr_mult2
+            # 填充 ATR 计算初期的 NaN 值，避免由于 np.nan 导致的 numba 加速失败
+            isnan_atr = np.isnan(atr_arr)
+            isnan_atr_or_upper = isnan_atr | np.isnan(price_for_compute_upper)
+            isnan_atr_or_lower = isnan_atr | np.isnan(price_for_compute_lower)
+            upper_band[isnan_atr_or_upper] = np.inf
+            lower_band[isnan_atr_or_lower] = -np.inf
+
+            return upper_band, lower_band
+
         high_arr = market_df['high'].values
         low_arr = market_df['low'].values
         close_arr = market_df['close'].values
@@ -537,139 +482,29 @@ if True:
         atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
 
         # 计算移动止损价
-        ub, lb = _compute_trailing_stop_bounds_2(
+        up, dn = _compute_trailing_stop_bounds_2(
             atr_arr=atr_arr,
             close_arr=close_arr,
             price_for_compute_upper=close_arr,
             price_for_compute_lower=close_arr,
-            atr_mult=N2,
-            atr_mult2=N3,
+            atr_mult=F2,
+            atr_mult2=F3,
         )
-
 
         exit_signals = _ts_numba_base_stop_profit(
             entry_signal_arr=entry_signal_arr,
             exit_signal_arr=exit_signal_arr,
             close_arr=close_arr,
-            upper_band=ub,
-            lower_band=lb,
+            upper_band=up,
+            lower_band=dn,
             ignore_new_entry=True
         )
 
-        return exit_signals
+        return {"price^signal_bool": exit_signals, "price^upper_band": up, "price^lower_band": dn}
 
 
-    # @njit
-    # def _ts_numba_base_stop_profit_pro0(
-    #         entry_signal_arr: np.ndarray,
-    #         exit_signal_arr: np.ndarray,
-    #         close_arr: np.ndarray,
-    #         upper_band: np.ndarray,
-    #         lower_band: np.ndarray,
-    #         ignore_new_entry: bool,
-    # ) -> np.ndarray:
-    #     """
-    #     移动止损出场
-    #     """
-    #     # 初始化出场信号 exit_signals 和状态变量
-    #     len_array = len(entry_signal_arr)
-    #     exit_signals = np.zeros(len_array, dtype=np.bool_)
-    #     exit_signals[0] = True  # 初始化第一个时间点的 exit_signals 为 True
-    #     current_position = 0  # 当前持仓
-    #     current_stop_dn = 0.0  # 当前止损价
-    #     current_stop_dn0 = 0.0  # 当前止损价
-    #     current_stop_up = 0.0  # 当前止损价
-    #     current_stop_up0 = 0.0  # 当前止损价
-    #     shift_current_price = close_arr[0]
-    #     open_price = close_arr[0]
-    #
-    #     for i in range(len_array):
-    #         current_signal = entry_signal_arr[i]
-    #         current_price = close_arr[i]
-    #         ind_exit_signal = exit_signal_arr[i]
-    #
-    #         # --- 出场判断 ---
-    #         if current_position != 0:
-    #             current_stop_dn = max(lower_band[i], current_stop_dn)
-    #             current_stop_up = min(upper_band[i], current_stop_up)
-    #
-    #             if (current_price <= current_stop_dn) |(current_price >= current_stop_up)|(ind_exit_signal != 0):
-    #                 current_position = 0
-    #                 exit_signals[i] = True
-    #
-    #
-    #         # --- 入场判断 ---
-    #         if current_signal != 0 and (current_position != current_signal or not ignore_new_entry):
-    #             current_position = current_signal
-    #             current_stop_dn = lower_band[i]
-    #             current_stop_up = upper_band[i]
-    #             open_price = current_price
-    #
-    #         if current_position >0 and  abs(current_stop_dn-current_stop_dn0>0):
-    #             current_stop_up =  current_stop_up + abs(current_stop_dn-current_stop_dn0)*2
-    #
-    #         if current_position <0 and  abs(current_stop_up-current_stop_up0>0):
-    #             current_stop_up =  current_stop_dn - abs(current_stop_dn-current_stop_dn0)*2
-    #
-    #
-    #         current_stop_dn0 = current_stop_dn
-    #         current_stop_up0 = current_stop_up
-    #
-    #     return exit_signals
-    #
-    #
-    #
-    # all_params_exit['trailing_stop_profit_pro0'] = {'N1': [30, 100, 30], 'N2': [2.0, 4.1, 0.5], 'N3': [2.0, 4.1, 0.5]}
-    # def trailing_stop_profit_pro0(
-    #         market_df: pd.DataFrame,
-    #         N1: int = 34,  # atr_length
-    #         N2: float = 3.5,  # atr_mult
-    #         N3: float = 3.5,  # atr_mult
-    # ) -> np.ndarray:
-    #     """
-    #     计算移动止损出场
-    #
-    #     参数说明：
-    #         entry_signal_arr: 入场信号，一维数组
-    #         high_arr: 最高价，一维数组
-    #         low_arr: 最低价，一维数组
-    #         close_arr: 收盘价，一维数组
-    #         ignore_new_entry: 当存在持仓时，是否根据同向新开仓条件更新出场条件
-    #         atr_length: ATR 计算长度
-    #         atr_mult: ATR 乘数
-    #
-    #     返回：exit_signals，一维数组，满足出场条件时为 True，否则为 False
-    #     """
-    #
-    #     high_arr = market_df['high'].values
-    #     low_arr = market_df['low'].values
-    #     close_arr = market_df['close'].values
-    #     entry_signal_arr = market_df['entry_signal'].values
-    #     exit_signal_arr = market_df['exit_signal'].values
-    #     atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
-    #
-    #     # 计算移动止损价
-    #     ub, lb = _compute_trailing_stop_bounds_2(
-    #         atr_arr=atr_arr,
-    #         close_arr=close_arr,
-    #         price_for_compute_upper=close_arr,
-    #         price_for_compute_lower=close_arr,
-    #         atr_mult=N2,
-    #         atr_mult2=N3,
-    #     )
-    #
-    #
-    #     exit_signals = _ts_numba_base_stop_profit_pro0(
-    #         entry_signal_arr=entry_signal_arr,
-    #         exit_signal_arr=exit_signal_arr,
-    #         close_arr=close_arr,
-    #         upper_band=ub,
-    #         lower_band=lb,
-    #         ignore_new_entry=True
-    #     )
-    #
-    #     return exit_signals
-    #
+
+    all_params_exit['trailing_stop_profit_pro'] = {'N1': ["arange", [70 ,131, 30]], 'F2': ["arange", [3.5, 5.6, 0.5]], 'F3': ["arange", [4.0, 4.6, 0.5]]}
 
     @njit
     def _ts_numba_base_stop_profit_pro(
@@ -819,11 +654,295 @@ if True:
 
         return {"price^signal_bool": exit_signals, "price^stop_up": stop_up_arr, "price^stop_dn": stop_dn_arr}
 
+    @njit
+    def _ts_numba_base_stop_profit_pro(entry_signal_arr, exit_signal_arr, con_arr, close_arr, upper_band, lower_band, ignore_new_entry):
+        len_array = len(entry_signal_arr)
+        exit_signals = np.zeros(len_array, dtype=np.bool_)
+        exit_signals[0] = True
+        current_position = 0
+        current_stop_dn = 0.0
+        current_stop_up = 0.0
+        stop_dn_arr = np.zeros(len_array, dtype=np.bool_)
+        stop_up_arr = np.zeros(len_array, dtype=np.bool_)
+        for i in range(len_array):
+            current_signal = entry_signal_arr[i]
+            current_price = close_arr[i]
+            ind_exit_signal = exit_signal_arr[i]
+            if current_position != 0:
+                if current_position > 0:
+                    current_stop_dn = max(lower_band[i], current_stop_dn)
+                    if con_arr[i] > 0:
+                        current_stop_up = max(upper_band[i], current_stop_up)
+                    elif con_arr[i] < 0:
+                        current_stop_up = min(upper_band[i], current_stop_up)
+                    else:
+                        current_stop_up = min(upper_band[i], current_stop_up)
+                elif current_position < 0:
+                    current_stop_up = min(upper_band[i], current_stop_up)
+                    if con_arr[i] > 0:
+                        current_stop_dn = min(lower_band[i], current_stop_dn)
+                    elif con_arr[i] < 0:
+                        current_stop_dn = max(lower_band[i], current_stop_dn)
+                    else:
+                        current_stop_dn = max(lower_band[i], current_stop_dn)
+                if (current_price <= current_stop_dn) or (current_price >= current_stop_up) or (ind_exit_signal != 0):
+                    current_position = 0
+                    exit_signals[i] = True
+            else:
+                exit_signals[i] = False
+            if current_signal != 0 and (current_position != current_signal or not ignore_new_entry):
+                current_position = current_signal
+                current_stop_dn = lower_band[i]
+                current_stop_up = upper_band[i]
+            stop_up_arr[i] = current_stop_up
+            stop_dn_arr[i] = current_stop_dn
+        return exit_signals, stop_up_arr, stop_dn_arr
+
+    all_params_exit['trailing_stop_profit_pro2'] = {'N1': ["arange", [70 ,101, 30]], 'F2': ["arange", [3.5, 5.6, 0.5]], 'F3': ["arange", [4.0, 4.6, 0.5]]}
+    def trailing_stop_profit_pro2(
+            market_df: pd.DataFrame,
+            N1: int = 34,  # atr_length
+            F2: float = 3.5,  # atr_mult
+            F3: float = 3.5,  # atr_mult
+    ) -> np.ndarray:
+        """
+        计算移动止损出场
+
+        参数说明：
+            entry_signal_arr: 入场信号，一维数组
+            high_arr: 最高价，一维数组
+            low_arr: 最低价，一维数组
+            close_arr: 收盘价，一维数组
+            ignore_new_entry: 当存在持仓时，是否根据同向新开仓条件更新出场条件
+            atr_length: ATR 计算长度
+            atr_mult: ATR 乘数
+
+        返回：exit_signals，一维数组，满足出场条件时为 True，否则为 False
+        """
+        print(N1, F2, F3)
+        print(market_df.tail())
+
+        def _compute_atr_bounds(
+                atr_arr: np.ndarray,
+                close_arr: np.ndarray,
+                price_for_compute_upper: np.ndarray,
+                price_for_compute_lower: np.ndarray,
+                up_mult: float,
+                dn_mult: float,
+        ) -> Tuple[np.ndarray, np.ndarray]:
+            """
+            计算移动止损价和抬升止损价的激活价格
+            """
+            # 计算 ATR
+            # 修正移动止损价（确保第一根入场bar不会立马触发移动止损）
+            price_for_compute_upper = np.where(price_for_compute_upper < close_arr, close_arr, price_for_compute_upper)
+            price_for_compute_lower = np.where(price_for_compute_lower > close_arr, close_arr, price_for_compute_lower)
+            # 计算移动止损价
+            upper_band = price_for_compute_upper + atr_arr * up_mult
+            lower_band = price_for_compute_lower - atr_arr * dn_mult
+            # 填充 ATR 计算初期的 NaN 值，避免由于 np.nan 导致的 numba 加速失败
+            isnan_atr = np.isnan(atr_arr)
+            isnan_atr_or_upper = isnan_atr | np.isnan(price_for_compute_upper)
+            isnan_atr_or_lower = isnan_atr | np.isnan(price_for_compute_lower)
+            upper_band[isnan_atr_or_upper] = np.inf
+            lower_band[isnan_atr_or_lower] = -np.inf
+
+            return upper_band, lower_band
+
+        high_arr = market_df['high'].values
+        low_arr = market_df['low'].values
+        close_arr = market_df['close'].values
+        entry_signal_arr = market_df['entry_signal'].values
+        exit_signal_arr = market_df['exit_signal'].values
+
+        atr_arr = talib.STDDEV(close_arr, timeperiod=N1)
+        # atr_arr50 = talib.MIDPOINT(close_arr, timeperiod=N1)
+        atr_con = atr_arr - talib.SMA(atr_arr, timeperiod=30)
+        atr_con = np.where(np.isnan(atr_con), 0, atr_con)
+        atr_con_arr = np.where(atr_con > 0, 1, -1)
 
 
+        # 计算移动止损价
+        up, dn = _compute_atr_bounds(
+            atr_arr=atr_arr,
+            close_arr=close_arr,
+            price_for_compute_upper=close_arr,
+            price_for_compute_lower=close_arr,
+            up_mult=F2,
+            dn_mult=F3,
+        )
+
+        exit_signals,stop_up_arr,stop_dn_arr = _ts_numba_base_stop_profit_pro(
+            entry_signal_arr=entry_signal_arr,
+            exit_signal_arr=exit_signal_arr,
+            con_arr = atr_con_arr,
+            close_arr=close_arr,
+            upper_band=up,
+            lower_band=dn,
+            ignore_new_entry=True
+        )
+
+        return {"price^signal_bool": exit_signals, "price^stop_up": stop_up_arr, "price^stop_dn": stop_dn_arr}
+
+
+    @njit
+    def _ts_numba_base_stop_profit_plus2(
+            entry_signal_arr: np.ndarray,
+            exit_signal_arr: np.ndarray,
+            con_arr: np.ndarray,
+            close_arr: np.ndarray,
+            high_arr: np.ndarray,
+            low_arr: np.ndarray,
+            upper_band: np.ndarray,
+            lower_band: np.ndarray,
+            ignore_new_entry: bool,
+    ) -> np.ndarray:
+        """
+        移动止损出场
+        """
+        # 初始化出场信号 exit_signals 和状态变量
+        len_array = len(entry_signal_arr)
+        exit_signals = np.zeros(len_array, dtype=np.bool_)
+        exit_signals[0] = True  # 初始化第一个时间点的 exit_signals 为 True
+        current_position = 0  # 当前持仓
+        current_stop_dn = np.nan  # 当前止损价
+        current_stop_up = np.nan  # 当前止损价
+        stop_dn_arr = np.full_like(entry_signal_arr, np.nan, dtype=np.float64)
+        stop_up_arr = np.full_like(entry_signal_arr, np.nan, dtype=np.float64)
+
+        TRIGGER_CON = 0
+        for i in range(len_array):
+            current_signal = entry_signal_arr[i]
+            current_price = close_arr[i]
+            ind_exit_signal = exit_signal_arr[i]
+
+            # --- 出场判断 ---
+            if current_position != 0:
+                if current_position > 0:
+                    current_stop_dn = max(lower_band[i], current_stop_dn)
+                    current_stop_up = min(upper_band[i], current_stop_up)
+                    if high_arr[i] > current_stop_up or TRIGGER_CON:
+                        TRIGGER_CON = 1
+                        current_stop_dn = max(con_arr[i], current_stop_dn)
+
+                    if (current_price <= current_stop_dn) or (ind_exit_signal != 0):
+                        current_position = 0
+                        exit_signals[i] = True
+                        TRIGGER_CON = 0
+
+
+                elif current_position < 0:
+                    current_stop_up = min(upper_band[i], current_stop_up)
+                    current_stop_dn = max(lower_band[i], current_stop_dn)
+                    if low_arr[i]<current_stop_dn or TRIGGER_CON :
+                        current_stop_up = min(con_arr[i], current_stop_up)
+                        TRIGGER_CON = 1
+
+
+                    if  (current_price >= current_stop_up) or (ind_exit_signal != 0):
+                        current_position = 0
+                        exit_signals[i] = True
+                        TRIGGER_CON = 0
+
+            else:
+                exit_signals[i] = False
+                current_stop_up = np.nan
+                current_stop_dn = np.nan
+
+
+            # --- 入场判断 ---
+            if current_signal != 0 and (current_position != current_signal or not ignore_new_entry):
+                current_position = current_signal
+                current_stop_dn = lower_band[i]
+                current_stop_up = upper_band[i]
+
+            stop_up_arr[i] = current_stop_up
+            stop_dn_arr[i] = current_stop_dn
+
+        return exit_signals, stop_up_arr, stop_dn_arr
+
+    def trailing_stop_profit_plus2(
+            market_df: pd.DataFrame,
+            N1: int = 34,  # atr_length
+            F2: float = 3.5,  # atr_mult
+            F3: float = 3.5,  # atr_mult
+    ) -> np.ndarray:
+        """
+        计算移动止损出场
+
+        参数说明：
+            entry_signal_arr: 入场信号，一维数组
+            high_arr: 最高价，一维数组
+            low_arr: 最低价，一维数组
+            close_arr: 收盘价，一维数组
+            ignore_new_entry: 当存在持仓时，是否根据同向新开仓条件更新出场条件
+            atr_length: ATR 计算长度
+            atr_mult: ATR 乘数
+
+        返回：exit_signals，一维数组，满足出场条件时为 True，否则为 False
+        """
+
+        def _compute_atr_bounds(
+                atr_arr: np.ndarray,
+                close_arr: np.ndarray,
+                price_for_compute_upper: np.ndarray,
+                price_for_compute_lower: np.ndarray,
+                up_mult: float,
+                dn_mult: float,
+        ) -> Tuple[np.ndarray, np.ndarray]:
+            """
+            计算移动止损价和抬升止损价的激活价格
+            """
+            # 计算 ATR
+            # 修正移动止损价（确保第一根入场bar不会立马触发移动止损）
+            price_for_compute_upper = np.where(price_for_compute_upper < close_arr, close_arr, price_for_compute_upper)
+            price_for_compute_lower = np.where(price_for_compute_lower > close_arr, close_arr, price_for_compute_lower)
+            # 计算移动止损价
+            upper_band = price_for_compute_upper + atr_arr * up_mult
+            lower_band = price_for_compute_lower - atr_arr * dn_mult
+            # 填充 ATR 计算初期的 NaN 值，避免由于 np.nan 导致的 numba 加速失败
+            isnan_atr = np.isnan(atr_arr)
+            isnan_atr_or_upper = isnan_atr | np.isnan(price_for_compute_upper)
+            isnan_atr_or_lower = isnan_atr | np.isnan(price_for_compute_lower)
+            upper_band[isnan_atr_or_upper] = np.inf
+            lower_band[isnan_atr_or_lower] = -np.inf
+
+            return upper_band, lower_band
+
+        high_arr = market_df['high'].values
+        low_arr = market_df['low'].values
+        close_arr = market_df['close'].values
+        entry_signal_arr = market_df['entry_signal'].values
+        exit_signal_arr = market_df['exit_signal'].values
+
+        atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
+        atr_con_arr = talib.SAR(high_arr,low_arr, 0.02,0.3)
+
+        # 计算移动止损价
+        up, dn = _compute_atr_bounds(
+            atr_arr=atr_arr,
+            close_arr=close_arr,
+            price_for_compute_upper=close_arr,
+            price_for_compute_lower=close_arr,
+            up_mult=F2,
+            dn_mult=F3,
+        )
+
+        exit_signals, stop_up_arr, stop_dn_arr = _ts_numba_base_stop_profit_plus2(
+            entry_signal_arr=entry_signal_arr,
+            exit_signal_arr=exit_signal_arr,
+            con_arr=atr_con_arr,
+            close_arr=close_arr,
+            high_arr=high_arr,
+            low_arr=low_arr,
+            upper_band=up,
+            lower_band=dn,
+            ignore_new_entry=True
+        )
+
+        return {"price^signal_bool": exit_signals, "price^stop_up": stop_up_arr, "price^stop_dn": stop_dn_arr}
 
 # ============== 固定百分比止盈止损出场 ==============
-
 if True:
     @njit
     def _sl_and_tp_numba(

@@ -27,9 +27,11 @@ env/
 
 # Data files
 *.csv
+*.7z
 *.log
 *.xlsx
 *.xls
+*.html
 *.png
 # OS files
 .DS_Store
