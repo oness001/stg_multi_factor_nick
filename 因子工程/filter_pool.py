@@ -953,7 +953,6 @@ if True:
         return talib.STDDEV(log_ret, timeperiod=window, nbdev=1)
 
 
-
 # 波动过滤池(std)
 if True:
 
@@ -1792,3 +1791,148 @@ if True:
             "signal1^obv_ma_long": obv_ma_long,
         }
 
+# 动量过滤池(mom)
+if True:
+
+    """过滤条件函数"""
+    _mom_long_ma_0 = {}
+    _mom_long_dif_0 = {}
+    _mom_long_hist_0 = {}
+    _mom_short_ma_0 = {}
+    _mom_short_dif_0 = {}
+    _mom_short_hist_0 = {}
+    demo_new_mom_long = {}
+    demo_new_mom_short = {}
+
+    if True:
+        
+
+        # 无界相对振荡
+        _mom_long_ma_0['mom_sma_long'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_long['mom_sma_long'] = {'N1': [30,50,80,120,160]}
+        def mom_sma_long(market_df: pd.DataFrame, N1: int, is_inverse: bool = False) -> dict:
+
+            close = market_df['close'].values
+            sma = talib.SMA(close, timeperiod=N1)
+            con_int = close - sma
+            true_cond = con_int > 0
+            if is_inverse:
+                true_cond = ~true_cond
+            return {"price^signal_bool": true_cond, "signal1^price_gt_sma": con_int}
+
+        _mom_long_ma_0['mom_cci_long'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_long['mom_cci_long'] = {'N1': [30,50,80,120,160]}
+        def mom_cci_long(market_df: pd.DataFrame, N1: int) -> dict:
+            high = market_df['high'].values
+            low = market_df['low'].values
+            close = market_df['close'].values
+            cci = talib.CCI(high, low, close, timeperiod=N1)
+            true_cond = cci > 0
+            return {"price^signal_bool": true_cond, "signal1^cci": cci}
+
+        # 无界相对振荡
+        _mom_long_ma_0['mom_rsi_long'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_long['mom_rsi_long'] = {'N1': [30,50,80,120,160]}
+        def mom_rsi_long(market_df: pd.DataFrame, N1: int) -> dict:
+
+            close = market_df['close'].values
+            rsi = talib.RSI(close, timeperiod=N1)
+            true_cond = rsi > 50
+            return {"price^signal_bool": true_cond, "signal1^rsi": rsi}
+
+        # 无界相对振荡
+        _mom_long_ma_0['mom_cci_ma_long'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_long['mom_cci_ma_long'] = {'N1': [30,50,80,120,160]}
+        def mom_cci_ma_long(market_df: pd.DataFrame, N1: int) -> dict:
+            high = market_df['high'].values
+            low = market_df['low'].values
+            close = market_df['close'].values
+            cci = talib.CCI(high, low, close, timeperiod=N1)
+            ccima = talib.SMA(cci, timeperiod=N1)
+            true_cond = cci > ccima
+            return {"price^signal_bool": true_cond, "signal1^cci": cci, "signal1^ccima": ccima}
+        # 无界相对振荡
+        _mom_long_ma_0['mom_rsi_ma_long'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_long['mom_rsi_ma_long'] = {'N1': [30,50,80,120,160]  }
+        def mom_rsi_ma_long(market_df: pd.DataFrame, N1: int) -> dict:
+
+            close = market_df['close'].values
+            rsi = talib.RSI(close, timeperiod=N1)
+            rsi_ma = talib.SMA(rsi, timeperiod=N1)
+            true_cond = rsi > rsi_ma
+            return {"price^signal_bool": true_cond, "signal1^rsi": rsi, "signal1^rsi_ma": rsi_ma}
+
+        # 无界动量强度
+        _mom_long_ma_0['mom_roc_ma_long'] = {'N1': ["logspace", [1.7, 2.6, 20]]}
+        demo_new_mom_long['mom_roc_ma_long'] = {'N1': [30,50,80,120,160]}
+        def mom_roc_ma_long(market_df: pd.DataFrame, N1: int) -> dict:
+            close = market_df['close'].values
+            roc = talib.ROC(close, timeperiod=N1)
+            roc_ma = talib.SMA(roc, N1)
+            true_cond = roc > roc_ma
+            return {"price^signal_bool": true_cond, "signal1^roc": roc, "signal1^roc_ma": roc_ma}
+
+    if True:
+        
+
+        # 无界相对振荡
+        _mom_short_ma_0['mom_sma_short'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_short['mom_sma_short'] = {'N1': [30,50,80,120,160]}
+        def mom_sma_short(market_df: pd.DataFrame, N1: int) -> dict:
+
+            close = market_df['close'].values
+            sma = talib.SMA(close, timeperiod=N1)
+            true_cond = close - sma
+            return {"price^signal_bool": true_cond<0, "signal1^price_gt_sma": true_cond}
+        # 无界相对振荡
+        _mom_short_ma_0['mom_cci_short'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_short['mom_cci_short'] = {'N1': [30,50,80,120,160]}
+        def mom_cci_short(market_df: pd.DataFrame, N1: int) -> dict:
+            high = market_df['high'].values
+            low = market_df['low'].values
+            close = market_df['close'].values
+            cci = talib.CCI(high, low, close, timeperiod=N1)
+            true_cond = cci < 0
+            return {"price^signal_bool": true_cond, "signal1^cci": cci}
+
+        # 无界相对振荡
+        _mom_short_ma_0['mom_rsi_short'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_short['mom_rsi_short'] = {'N1': [30,50,80,120,160]}
+        def mom_rsi_short(market_df: pd.DataFrame, N1: int) -> dict:
+
+            close = market_df['close'].values
+            rsi = talib.RSI(close, timeperiod=N1)
+            true_cond = rsi < 50
+            return {"price^signal_bool": true_cond, "signal1^rsi": rsi}
+
+        # 无界相对振荡
+        _mom_short_ma_0['mom_cci_ma_short'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_short['mom_cci_ma_short'] = {'N1': [30,50,80,120,160]}
+        def mom_cci_ma_short(market_df: pd.DataFrame, N1: int) -> dict:
+            high = market_df['high'].values
+            low = market_df['low'].values
+            close = market_df['close'].values
+            cci = talib.CCI(high, low, close, timeperiod=N1)
+            ccima = talib.SMA(cci, timeperiod=N1)
+            true_cond = cci < ccima
+            return {"price^signal_bool": true_cond, "signal1^cci": cci, "signal1^ccima": ccima}
+        # 无界相对振荡
+        _mom_short_ma_0['mom_rsi_ma_short'] = {'N1': ["logspace", [1.8, 2.7, 20]]}
+        demo_new_mom_short['mom_rsi_ma_short'] = {'N1': [30,50,80,120,160]  }
+        def mom_rsi_ma_short(market_df: pd.DataFrame, N1: int) -> dict:
+
+            close = market_df['close'].values
+            rsi = talib.RSI(close, timeperiod=N1)
+            rsi_ma = talib.SMA(rsi, timeperiod=N1)
+            true_cond = rsi < rsi_ma
+            return {"price^signal_bool": true_cond, "signal1^rsi": rsi, "signal1^rsi_ma": rsi_ma}
+
+        # 无界动量强度
+        _mom_short_ma_0['mom_roc_ma_short'] = {'N1': ["logspace", [1.7, 2.6, 20]]}
+        demo_new_mom_short['mom_roc_ma_short'] = {'N1': [30,50,80,120,160]}
+        def mom_roc_ma_short(market_df: pd.DataFrame, N1: int) -> dict:
+            close = market_df['close'].values
+            roc = talib.ROC(close, timeperiod=N1)
+            roc_ma = talib.SMA(roc, N1)
+            true_cond = roc < roc_ma
+            return {"price^signal_bool": true_cond, "signal1^roc": roc, "signal1^roc_ma": roc_ma}

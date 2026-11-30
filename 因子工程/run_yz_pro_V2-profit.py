@@ -66,7 +66,7 @@ def _inner_eval_worker(single_stg_params):
 
 
 # ==================== 退出函数 ====================
-if True:
+if 0:
     from numba import njit
 
     all_params_exit_positions['trailing_stop'] = {'N1': ["arange", [40, 101, 30]], 'F2': ["arange", [3.5, 4.1, 0.5]]}
@@ -424,6 +424,10 @@ if True:
         )
 
         return {"price^signal_bool": exit_signals, "price^stop_up": stop_up_arr, "price^stop_dn": stop_dn_arr}
+
+
+from exit_pool_2 import *
+from exit_pool_2 import all_params_exit as all_params_exit_positions
 
 
 
@@ -1618,8 +1622,8 @@ if __name__ == "__main__":
 
         },
     }
-    code_ids = ["GCmain", "SImain", "CLmain", "HGmain", "NQmain", "ESmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain"][:]
-    save_dir = r"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW"
+    code_ids = ["GCmain", "SImain", "CLmain", "HGmain", "NQmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain","ESmain" ][:-1]
+    save_dir = r"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-9month-trailing_stop_profit_plus-NEW"
     os.makedirs(save_dir, exist_ok=True)
 
     filter_config = {
@@ -1628,15 +1632,16 @@ if __name__ == "__main__":
         "code_ids": code_ids,
         "frequencys": ["15min", "5min", "30min", "60min"][:1],
         "signal_type": "entries",
+
         "entry_filters": ["is_true_signal"],
         "entry_signals": [],
         "exit_signals": ["is_false_signal"],
-        "exit_positions": ["trailing_stop_profit"],
+        "exit_positions": ["trailing_stop_profit_plus"],
         "test_signals": test_signals,
-        "test_start": datetime(2026, 7, 1), "test_end": datetime(2026, 10, 30), "buffer_days": 10,
+        "test_start": datetime(2026, 7, 1), "test_end": datetime(2026, 9, 30), "buffer_days": 10,
         "frequency_configs": {
             "15min": {"roll_months": 4, "step_months": 1,
-                      "time_list": [("2026-07-01", "2026-10-30")],
+                      "time_list": [("2026-07-01", "2026-09-30")],
                       "resample_rule": "1MS",
                 "per_trade_times": 4,
                 "constraint_config": [
@@ -1670,7 +1675,7 @@ if __name__ == "__main__":
         "fees": 0.0005,  # 单边交易成本
         "rf": 0.00,  # 无风险利率
         "start_date": '2026-01-01',
-        "end_date": '2026-10-30',
+        "end_date": '2026-09-30',
         "jz_mode": "d",
     }
 
@@ -1686,7 +1691,188 @@ if __name__ == "__main__":
     if 1:
         for code_id in code_ids:
             try:
-                stg_path = rf"{raw_path}\{code_id}_15min_entries_20260701_20261030_4_1_全量滚动窗口筛选结果.csv"
+                stg_path = rf"{raw_path}\{code_id}_15min_entries_20260701_20260930_4_1_全量滚动窗口筛选结果.csv"
+                stg_path0 = rf"{save_path}\{code_id}_res_metrics.csv"
+                if not os.path.exists(stg_path):
+                    continue
+
+                market_df_path = get_market_data_path(code_id=code_id, frequency='15min')
+                market_df_full = pd.read_csv(market_df_path)
+                all_filter_list = []
+                for k, cfg00 in {**demo_mom_short, **demo_mom_long, **demo_trend, **demo_std, **demo_vol}.items():
+                    all_filter_list.extend(generate_signal_ids(k, cfg00))
+
+                all_signal_window_metrics = with_f_single_stg_run(
+                    stg_path=stg_path,
+                    filer_list=all_filter_list,
+                    market_df_full=market_df_full,
+                    backtest_config=backtest_config,
+                    MP_NUM_WORKERS=20  # 你原来设置的20
+                )
+
+                df_metrics = pd.DataFrame(all_signal_window_metrics)
+                if not df_metrics.empty:
+                    df_metrics = df_metrics[(df_metrics['累计收益率%'] > 5) & (df_metrics['calmar比率'] > 1.5) & (df_metrics['sharpe比率'] > 1.25)& (df_metrics['max_period_sum_rate']  <65)]
+                    print(df_metrics.tail())
+                    df_metrics.to_csv(stg_path0, index=False)
+            except Exception as e:
+                print(traceback.format_exc())
+                print(f"Failed on {code_id}")
+
+    if 1:
+        NS = 3
+        for code_id in code_ids:
+            all_df_list = []
+            stg_path = rf'{save_path}\{code_id}_res_metrics.csv'
+            stg_path0 = rf'{save_pool_path}\{code_id}_res_metrics_filter.csv'
+            try:
+                if not os.path.exists(stg_path):
+                    print(code_id, stg_path, '文件不存在！')
+                    continue
+                df = pd.read_csv(stg_path)
+
+                df['策略名称'] = df['策略名称'].fillna('')
+                df = df[df['策略名称'] != ""].copy()
+                df['no_trade'] = df['策略名称'].apply(lambda x: True if (("higher" in str(x).split("&")[0]) & ("short" in str(x).split("&")[-1])) |
+                                                                        (("lower" in str(x).split("&")[0]) & ("long" in str(x).split("&")[-1])) else False)
+
+                df = df[(df['no_trade'] == False)].copy()
+                # print(df[(df['no_trade']==True)&(df['策略名称'].str.startswith('mom'))].describe())
+                # exit()
+                # df['策略名称'] = df['策略名称'].apply(lambda x : str(x).replace('tsi_dif_higher_threshold','mom_tsi_dif_higher_threshold') if str(x).startswith('tsi_dif_higher_threshold') else x)
+                # df['策略名称'] = df['策略名称'].apply(lambda x : str(x).replace('tsi_ma_higher_threshold','mom_tsi_ma_higher_threshold') if str(x).startswith('tsi_ma_higher_threshold') else x)
+                # df['策略名称'] = df['策略名称'].apply(lambda x : str(x).replace('tsi_hist_higher_threshold','mom_tsi_hist_higher_threshold') if str(x).startswith('tsi_hist_higher_threshold') else x)
+
+                df["策略名称_raw"] = df['策略名称'].copy()
+                df["策略名称"] = df['策略名称_raw'].apply(lambda x: "&".join(x.split("&")[:-1]) if x.endswith('long') | x.endswith('short') else x)
+                df['direction'] = df['策略名称_raw'].apply(lambda x: x.split("&")[-1]) if "direction" not in df.columns else df['direction']
+                df['s_name'] = df['策略名称_raw'].apply(lambda x: (x.split("&")[1]).split("^")[0]) if "s_name" not in df.columns else df['s_name']
+
+                df['f_name'] = df['策略名称_raw'].apply(lambda x: x.split("&")[0]) if "f_name" not in df.columns else df['f_name']
+                df['f_func_name'] = df['f_name'].apply(lambda x: x.split("^")[0]) if "f_name_period" not in df.columns else df['f_name_period']
+                df['f_name_period'] = df['f_name'].apply(lambda x: x.split("^")[1]) if "f_name_period" not in df.columns else df['f_name_period']
+                df['f_name_style'] = df['f_name'].apply(lambda x: x.split("^")[-1]) if "f_name_style" not in df.columns else df['f_name_style']
+
+                # df = df[df['累计收益率%'] > max(8, df['累计收益率%'].quantile(0.6))]
+                # df = df[df['sharpe比率'] > max(1.5, df['sharpe比率'].quantile(0.6))]
+                df = df[df['max_period_sum_rate'] < min(60, df['max_period_sum_rate'].quantile(0.6))]
+                # df = df[df['最大回撤%'] < min(7, df['累计收益率%'].quantile(0.4))]
+                # df = df[df['最大回撤持续天数'] < 60]
+                # df = df[['策略名称', 'first_bar', 'end_bar', '累计收益率%', '年化收益率%']]
+
+                df = df.sort_values(['累计收益率%', 's_name'], ascending=True)
+                for dr, df0 in df.groupby(['direction']):
+
+                    if dr[0] == 'long':
+                        df0 = df0[df0['sharpe比率'] > min(1.5, df0['sharpe比率'].quantile(0.6))]
+                        df0 = df0[df0['calmar比率'] > min(2, df0['calmar比率'].quantile(0.6))]
+                        df0 = df0[df0['最大回撤%'] < max(7.5, df0['calmar比率'].quantile(0.5))]
+                        df0 = df0[df0['交易次数'] > 30]
+                        df0 = df0[df0['交易胜率%'] > 45]
+                        df0 = df0[df0['最大回撤持续天数'] < max(85, df0['最大回撤持续天数'].quantile(0.6))]
+                        df0 = df0[df0['累计收益率%'] > min(7.5, df0['累计收益率%'].quantile(0.6))]
+                    elif dr[0] == 'short':
+                        df0 = df0[df0['sharpe比率'] > min(1.5, df0['sharpe比率'].quantile(0.6))]
+                        df0 = df0[df0['calmar比率'] > min(2, df0['calmar比率'].quantile(0.6))]
+                        df0 = df0[df0['最大回撤%'] < max(7.5, df0['calmar比率'].quantile(0.5))]
+                        df0 = df0[df0['最大回撤持续天数'] < max(85, df0['最大回撤持续天数'].quantile(0.6))]
+                        df0 = df0[df0['交易次数'] > 30]
+                        df0 = df0[df0['交易胜率%'] > 45]
+                        df0 = df0[df0['累计收益率%'] > min(7.5, df0['累计收益率%'].quantile(0.6))]
+
+                    ls_list = []
+                    for gg, _df00 in df0.groupby(['f_func_name', 'f_name_style', ]):  # 'f_name_period',
+                        df00 = _df00.reset_index(drop=True)
+                        df00 = df00.drop_duplicates(['s_name'], keep='last')
+                        df00 = df00.tail(NS)
+                        ls_list.append(df00)
+
+                    all_df_list.extend(ls_list)
+
+                dfall = pd.concat(all_df_list)
+                dfall = dfall.reset_index(drop=True)
+                dfall['symbol'] = code_id
+
+                dfall.to_csv(stg_path0)
+                for gg, df0 in dfall.groupby(['direction']):
+                    print(code_id, gg)
+                    print(df0.describe())
+                print(stg_path0,"done!")
+            except Exception as e:
+                print(traceback.format_exc())
+                print(stg_path)
+                print(code_id)
+                # input()
+
+    save_dir = r"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-9month-trailing_stop_profit_pro-NEW"
+    os.makedirs(save_dir, exist_ok=True)
+
+    filter_config = {
+        "save_dir": save_dir,
+        "mp_num_workers": 20,
+        "code_ids": code_ids,
+        "frequencys": ["15min", "5min", "30min", "60min"][:1],
+        "signal_type": "entries",
+
+        "entry_filters": ["is_true_signal"],
+        "entry_signals": [],
+        "exit_signals": ["is_false_signal"],
+        "exit_positions": ["trailing_stop_profit_pro"],
+        "test_signals": test_signals,
+        "test_start": datetime(2026, 7, 1), "test_end": datetime(2026, 9, 30), "buffer_days": 10,
+        "frequency_configs": {
+            "15min": {"roll_months": 4, "step_months": 1,
+                      "time_list": [("2026-07-01", "2026-09-30")],
+                      "resample_rule": "1MS",
+                "per_trade_times": 4,
+                "constraint_config": [
+                    {"name": "calmar比率", "threshold": 1, "direction": 1},
+                    {"name": "最大回撤%", "threshold": 15, "direction": -1},
+                    {"name": "交易次数", "threshold": 20, "direction": 1},
+                    {"name": "交易成本占比%", "threshold": 40, "direction": -1},
+                ]
+            },
+        },
+        "backtest_config": {"fees": 0.0005, "rf": 0.00, "jz_mode": "d"},
+        "score_config": {"sortino比率": 1 / 6,
+                         "calmar比率": 1 / 6,
+                         "分段胜率%": 1 / 3,
+                         "最大回撤修复天数": -1 / 3},
+        "cluster_config": {"n_clusters": 8, "max_clusters": 8, "n_per_cluster": 2,
+                           "col_clusters": ["交易次数", "均持天数", "交易胜率%", "ln盈亏比", "分段胜率%", "bar胜率%", "最大连续盈利次数", "最大连续亏损次数"]},
+        "upper_warning": 10000, "lower_warning": 300,
+    }
+
+    if 1:
+        run_main_evaluate_signals(filter_config)
+
+
+    from run_single_stg_v2 import *
+
+    all_params_entry_filters = {}
+    all_params_exit_signals = {}
+
+    backtest_config = {
+        "fees": 0.0005,  # 单边交易成本
+        "rf": 0.00,  # 无风险利率
+        "start_date": '2026-01-01',
+        "end_date": '2026-09-30',
+        "jz_mode": "d",
+    }
+
+    stg_path_dir = rf"{save_dir}\15min"
+    raw_path = rf"{stg_path_dir}\entries_results"
+    os.makedirs(raw_path, exist_ok=True)
+    save_path = rf"{stg_path_dir}\results"
+    os.makedirs(save_path, exist_ok=True)
+    save_pool_path = rf"{stg_path_dir}\results_new_pool"
+    os.makedirs(save_pool_path, exist_ok=True)
+
+
+    if 1:
+        for code_id in code_ids:
+            try:
+                stg_path = rf"{raw_path}\{code_id}_15min_entries_20260701_20260930_4_1_全量滚动窗口筛选结果.csv"
                 stg_path0 = rf"{save_path}\{code_id}_res_metrics.csv"
                 if not os.path.exists(stg_path):
                     continue

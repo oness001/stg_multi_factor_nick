@@ -1,0 +1,362 @@
+from typing import Dict, List, Tuple, Set, Union, Any, Optional
+import os
+import sys
+import traceback
+import numpy as np
+import pandas as pd
+import talib
+from datetime import datetime
+from loguru import logger
+from functools import reduce, partial
+from multiprocessing import Pool
+
+from tigeropen.examples.oauth2_client_config import describe
+from tqdm import tqdm
+
+# ==================== 强制底层库单线程，防止多进程死锁 ====================
+os.environ["NUMBA_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
+# from factor_pool_channel import *
+# from factor_pool_channel_pro import *
+from factor_pool_channel_V2_raw import *
+
+# 配置日志
+logger.remove()
+logger.add(sys.stderr, level="INFO")  # INFO, DEBUG
+
+# Pandas 显示配置
+pd.set_option('display.max_rows', 10000)
+pd.set_option('display.max_columns', 10000)
+pd.set_option('display.width', 10000)
+pd.set_option('display.max_colwidth', 1500)
+pd.set_option('display.unicode.ambiguous_as_wide', True)
+pd.set_option('display.unicode.east_asian_width', True)
+pd.set_option('expand_frame_repr', False)
+pd.set_option('display.float_format', lambda x: '%.4f' % x)
+
+
+sys.path.append(rf'D:\nick01\stg_multi_factor_nick\全流程运行文档')
+from 优化回测_V400_new import run_batch_single_stg,run_strategy_single
+frequency = "15min"
+MARKET_DATA_PATHS = {
+    "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
+    "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
+    "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
+    "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
+    "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
+    "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
+    "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
+    "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
+    "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
+    "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
+    "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
+    "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
+    "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
+    "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
+}
+
+
+def signal_con(df0):
+
+    con = (df0['累计收益率%'] >= 5) & (df0['最大回撤%'] <= 11) & (df0['calmar比率'] >= 1)
+    df000 = df0[con]
+    all_df_list = []
+    Nss = 30
+    for dr in ['long', 'short']:
+        df0 = df000[df000['direction'] == dr]
+        for col0 in ['累计收益率%', 'calmar比率', 'sortino比率', '最大连续亏损次数',  '最大连续盈利次数', "交易胜率%", '分段胜率%', 'bar胜率%', '盈亏比']:
+            df00 = df0.drop_duplicates(subset=[col0], keep='last')
+            df01 = df00[df00[col0] > df00[col0].quantile(0.6)]
+            df02 = df00[df00[col0] < df00[col0].quantile(0.4)]
+            all_df_list.append(df01.sort_values(by=col0, ascending=True).tail(Nss))
+            all_df_list.append(df02.sort_values(by=col0, ascending=True).tail(Nss))
+        for col0 in ['最大回撤%', '日波动率%', '最大连续亏损次数']:
+            df00 = df0.drop_duplicates(subset=[col0], keep='last')
+            df01 = df00[df00[col0] > df00[col0].quantile(0.6)]
+            df02 = df00[df00[col0] < df00[col0].quantile(0.4)]
+            all_df_list.append(df01.sort_values(by=col0, ascending=False).tail(Nss))
+            all_df_list.append(df02.sort_values(by=col0, ascending=False).tail(Nss))
+
+    df0 = pd.concat(all_df_list).drop_duplicates(subset=['策略名称'], keep='last')
+
+    df0['信号名称'] = df0['策略名称'].apply(lambda x: "&".join(x.split('&')[1:]))
+
+
+
+    return df0['信号名称'].tolist()
+
+
+def filter_con(df0):
+
+    con = (df0['累计收益率%'] >= 5) & (df0['最大回撤%'] <= 11) & (df0['calmar比率'] >= 1)
+    df000 = df0[con]
+    all_df_list = []
+    Nss = 30
+    for dr in ['long', 'short']:
+        df0 = df000[df000['direction'] == dr]
+        for col0 in ['累计收益率%', 'calmar比率', 'sortino比率', '最大连续亏损次数',  '最大连续盈利次数', "交易胜率%", '分段胜率%', 'bar胜率%', '盈亏比']:
+            df00 = df0.drop_duplicates(subset=[col0], keep='last')
+            df01 = df00[df00[col0] > df00[col0].quantile(0.6)]
+            df02 = df00[df00[col0] < df00[col0].quantile(0.4)]
+            all_df_list.append(df01.sort_values(by=col0, ascending=True).tail(Nss))
+            all_df_list.append(df02.sort_values(by=col0, ascending=True).tail(Nss))
+        for col0 in ['最大回撤%', '日波动率%', '最大连续亏损次数']:
+            df00 = df0.drop_duplicates(subset=[col0], keep='last')
+            df01 = df00[df00[col0] > df00[col0].quantile(0.6)]
+            df02 = df00[df00[col0] < df00[col0].quantile(0.4)]
+            all_df_list.append(df01.sort_values(by=col0, ascending=False).tail(Nss))
+            all_df_list.append(df02.sort_values(by=col0, ascending=False).tail(Nss))
+
+    df0 = pd.concat(all_df_list).drop_duplicates(subset=['策略名称'], keep='last')
+
+    df0['信号名称'] = df0['策略名称'].apply(lambda x: x.split('&')[0])
+
+
+    return df0['信号名称'].tolist()
+
+def with_filter_single_stg_opt_run(code_id,signal_in_path, filer_path,  BACKTEST_CONFIG, MP_NUM_WORKERS=10,m_list=[]):
+    frequency = "15min"
+    MARKET_DATA_PATHS = {
+        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
+        "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
+        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
+        "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
+        "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
+        "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
+        "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
+        "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
+        "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
+        "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
+        "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
+        "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
+        "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
+        "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
+    }
+    df_ft = pd.read_csv(filer_path)
+    df_stg = pd.read_csv(signal_in_path)
+    signal_list = signal_con(df_stg)
+    ft_list  = filter_con(df_ft)
+    print(signal_list)
+    print(ft_list)
+    stg_name_list_cfg = {"EntryFilters": {"select_count": 1, 'combination': 'and', 'items': []},
+                         'EntrySignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                         'ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                         'trail_ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                         }
+    stg_list = []
+    for f in  ft_list:
+        for stg0 in signal_list:
+
+            stg_list.append(f"{f}&{stg0}")
+    print(stg_list)
+    print(f"ft_list: {len(ft_list)}")
+    print(f"signal_list: {len(signal_list)}")
+    print(f"待筛选策略数量: {len(stg_list)}")
+
+    logger.info(f"Running {code_id} with {len(stg_list)} strategies")
+    results_df, all_metrics = run_batch_single_stg(code_id=code_id,
+                                                   start=pd.to_datetime(BACKTEST_CONFIG.get("start_date")),
+                                                   end=pd.to_datetime(BACKTEST_CONFIG.get("end_date")),
+                                                   market_data_paths=MARKET_DATA_PATHS,
+                                                   decoded_params=stg_list,
+                                                   stg_name_list_cfg=stg_name_list_cfg,
+                                                   backtest_config=BACKTEST_CONFIG,
+                                                   m_list=m_list,
+                                                   cpu_n=MP_NUM_WORKERS)
+    return pd.DataFrame(all_metrics)
+
+if __name__ == "__main__":
+    from multiprocessing import freeze_support
+    from filter_pool import generate_signal_ids
+    from filter_pool import *
+
+    freeze_support()  # Windows 下多进程必须
+
+    all_params_entry_filters = {}
+    all_params_exit_signals = {}
+    code_ids = [ "GCmain", "SImain","CLmain", "HGmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain", "NQmain", "ESmain"][:1]
+    m_list = [f"filter_pool", f"factor_pool_channel_V2_raw", f"exit_pool_2"]
+
+    backtest_config = {
+        "transaction_cost": 0.0005,
+        "rf": 0.0005,
+        "jz_mode": "d",
+        "start_date": '2026-01-01',
+        "end_date": '2026-10-30',
+    }
+    MP_NUM_WORKERS = 1
+    NS = 4
+    stg_path_dir = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-trailing_stop_profit_plus-NEW\15min"
+
+    if 1:
+        raw_path = rf"{stg_path_dir}\entries_results"
+        save_path = rf"{stg_path_dir}\results-test"
+        save_describe_path = rf"{stg_path_dir}\results_describe"
+        save_pool_path = rf"{stg_path_dir}\results_new_pool"
+    
+        os.makedirs(raw_path, exist_ok=True)
+        os.makedirs(save_path, exist_ok=True)
+        os.makedirs(save_describe_path, exist_ok=True)
+        os.makedirs(save_pool_path, exist_ok=True)
+        for code_id in code_ids:
+            all_filter_list = []
+            signal_in_path = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-trailing_stop_profit_plus\15min\entries_results\GCmain_15min_entries_20260501_20260830_4_1_全量滚动窗口筛选结果.csv"
+            filter_in_path = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-filter-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"
+            stg_save_path = rf"{save_path}\{code_id}_res_metrics.csv"
+            end_f_stg_save_path = rf'{save_pool_path}\{code_id}_res_metrics_filter.csv'
+
+            all_metrics = with_filter_single_stg_opt_run(code_id,signal_in_path, filter_in_path, backtest_config, MP_NUM_WORKERS,m_list=m_list)
+            if 1 :
+                try:
+
+                    df_metrics = pd.DataFrame(all_metrics)
+                    print(df_metrics.describe())
+                    if not df_metrics.empty:
+                        df_metrics = df_metrics[(df_metrics['累计收益率%'] > 5) & (df_metrics['calmar比率'] > 1.5) & (df_metrics['sharpe比率'] > 1.25)& (df_metrics['max_period_sum_rate']  < 65)]
+                        print(df_metrics.describe())
+                        df_metrics.to_csv(stg_save_path, index=False)
+                except Exception as e:
+                    print(traceback.format_exc())
+                    print(f"Failed on {code_id}")
+
+            try:
+                all_df_list = []
+                if not os.path.exists(stg_save_path):
+                    print(code_id, stg_save_path, '文件不存在！')
+                    continue
+                df = pd.read_csv(stg_save_path)
+
+                df['策略名称'] = df['策略名称'].fillna('')
+                df = df[df['策略名称'] != ""].copy()
+                df['no_trade'] = df['策略名称'].apply(lambda x: True if (("higher" in str(x).split("&")[0]) & ("short" in str(x).split("&")[-1])) |
+                                                                        (("lower" in str(x).split("&")[0]) & ("long" in str(x).split("&")[-1])) else False)
+
+                df = df[(df['no_trade'] == False)].copy()
+
+                df["策略名称_raw"] = df['策略名称'].copy()
+                df['direction'] = df['策略名称_raw'].apply(lambda x: x.split("&")[-1]) if "direction" not in df.columns else df['direction']
+                df['s_name'] = df['策略名称_raw'].apply(lambda x: (x.split("&")[1]).split("^")[0]) if "s_name" not in df.columns else df['s_name']
+                df['f_name'] = df['策略名称_raw'].apply(lambda x: x.split("&")[0]) if "f_name" not in df.columns else df['f_name']
+                df['f_func_name'] = df['f_name'].apply(lambda x: x.split("^")[0]) if "f_name_period" not in df.columns else df['f_name_period']
+                df['f_name_period'] = df['f_name'].apply(lambda x: x.split("^")[1]) if "f_name_period" not in df.columns else df['f_name_period']
+                df['f_name_style'] = df['f_name'].apply(lambda x: x.split("^")[-1]) if "f_name_style" not in df.columns else df['f_name_style']
+
+            except Exception as e:
+                print(traceback.format_exc())
+                print(stg_path)
+                print(code_id)
+            if 1:
+                col = ['direction', 'f_func_name','shape_count','累计收益率%', '年化收益率%', '最大回撤%', '最大回撤持续天数', '最大回撤修复天数', 'sharpe比率', 'sortino比率', 'calmar比率', '年化波动率%', '日波动率%',  '持仓比率%',
+                 '均持bars', '交易次数', '均持天数',  'max_period_sum_rate', '交易胜率%', '盈亏比', 'ln盈亏比', '分段胜率%', 'bar胜率%', '最大连续盈利次数', '最大连续亏损次数',
+                 '交易成本占比%', ]
+
+                describe_df = []
+                choose_df = []
+                for dr, df0 in df.groupby(['direction',"f_func_name"]):
+                    df0 = df0.reset_index(drop=True)
+                    nc = df0.shape[0]
+                    df0 = df0.sort_values('累计收益率%', ascending=True)
+                    c_cl_df0 = df0.iloc[[-1,int(nc*0.95),int(nc*0.85)]]
+                    df_res = df0.describe([0.8,0.95])
+                    df_res['direction'] = dr[0]
+                    df_res['f_func_name'] = dr[1]
+                    df_res['shape_count'] = nc
+                    describe_df.append(df_res)
+                    choose_df.append(c_cl_df0)
+                    print(dr,code_id)
+                    print(df_res)
+                choose_df = pd.concat(choose_df).reset_index(drop=True)
+
+                describe_df = pd.concat(describe_df).reset_index(drop=False).round(5)
+                describe_df = describe_df.sort_values(by=['index','direction', '累计收益率%','f_func_name'])
+                describe_df = describe_df[~describe_df['index'].isin(['count',"std","50%","min"])]
+                describe_df[['index']+col].to_csv(rf"{save_describe_path}\{code_id}.csv")
+
+                if 1*0:
+                    # from echarts_render_signal_v3 import render_strategy_group
+                    from ..echarts_render_signal_v4 import render_strategy_group
+                    stg_name_list_cfg = {"EntryFilters": {"select_count": 1, 'combination': 'and', 'items': []},
+                                         'EntrySignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                                         'ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                                         'trail_ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
+                                         }
+                    backtest_res_dict, precomputed_data_full_all = run_strategy_single(
+                        code_id=code_id,
+                        start=datetime(2026, 1, 1),
+                        end=datetime(2026, 11, 20),
+                        market_data_paths=MARKET_DATA_PATHS,
+                        decoded_params=choose_df["策略名称_raw"].tolist(),
+                        stg_name_list_cfg=stg_name_list_cfg,
+                        backtest_config=backtest_config,
+                        m_list=m_list,
+                    )
+                    mkdata = backtest_res_dict.pop("market_data")['market_data']
+
+                    metrics =  [{**stg_result.get('metrics', {}),"策略名称":stg_name} for stg_name, stg_result in backtest_res_dict.items()]
+                    df_cl = pd.DataFrame(metrics)
+                    df_cl['f_type'] = df_cl['策略名称'].apply(lambda x: x.split("^")[0]+"+"+x.split("&")[-1])
+                    print(pd.DataFrame(metrics))
+
+                    for g,df0 in df_cl.groupby(['f_type']):
+                        c_cl0 = df0['策略名称'].tolist()
+                        backtest_res_dict0 = {k: v for k, v in backtest_res_dict.items() if k in c_cl0}
+
+                        all_stg_result = {stg_name: {
+                            "code_id": stg_result.get('metrics')["code_id"],  # GCmain
+                            "frequency": stg_result.get('metrics').get('frequency', '15min'),  # 15min
+                            "strategy_name": stg_name,  # name：A1|A2 & B1|B2 & C1 & D1 & E1
+                            "market_data": mkdata,  # kline
+                            "metrics": stg_result.get('metrics', {}),  # 原始指标 dict（_metrics_table 内部剔除前 3 个名称/时间字段）
+                            "signal_series": stg_result.get('position'),  # 持仓信号序列（1=多, -1=空, 0=空仓pos.shift(-1)
+                            "jz_series": stg_result.get('jz'),  # 累计净值序列
+                            "entry_filter": {f0: precomputed_data_full_all["EntryFilters"].get(f0, {}) for f0 in stg_name.split('&')[0].split("|")},  # {A1:{yz1:arr,yz2:arr},A2:{} }
+                            "entry_signals": {f0: precomputed_data_full_all["EntrySignals"].get(f0, {}) for f0 in stg_name.split('&')[1].split("|")},
+                            "exit_signals": {f0: precomputed_data_full_all["ExitSignals"].get(f0, {}) for f0 in stg_name.split('&')[2].split("|")},
+                            "exit_position": {f0: precomputed_data_full_all["trail_ExitSignals"][stg_name].get(f0, {}) for f0 in stg_name.split('&')[3].split("|")},
+                        } for stg_name, stg_result in backtest_res_dict0.items()}
+
+                        print('绘制 回测结果',g)
+                        html_save_describe_path = rf"{save_describe_path}\{code_id}-html_plot"
+                        os.makedirs(html_save_describe_path, exist_ok=True)
+                        render_strategy_group(all_stg_result, rf"{g}", output_dir=html_save_describe_path)
+
+            if 1:
+                df = df[df['max_period_sum_rate'] < min(60, df['max_period_sum_rate'].quantile(0.6))]
+                df = df.sort_values(['累计收益率%', 's_name'], ascending=True)
+                for dr, df0 in df.groupby(['direction']):
+                    print(code_id,dr,"raw")
+                    print(df.describe())
+                    if dr[0] == 'long':
+                        df0 = df0[df0['sharpe比率'] > min(1.5, df0['sharpe比率'].quantile(0.6))]
+                        df0 = df0[df0['calmar比率'] > min(2, df0['calmar比率'].quantile(0.6))]
+                        df0 = df0[df0['最大回撤%'] < max(8.0, df0['calmar比率'].quantile(0.4))]
+                        df0 = df0[df0['交易次数'] > 30]
+                        df0 = df0[df0['交易胜率%'] > 45]
+                        df0 = df0[df0['累计收益率%'] > min(7.5, df0['累计收益率%'].quantile(0.6))]
+                    elif dr[0] == 'short':
+                        df0 = df0[df0['sharpe比率'] > min(1.5, df0['sharpe比率'].quantile(0.6))]
+                        df0 = df0[df0['calmar比率'] > min(2, df0['calmar比率'].quantile(0.6))]
+                        df0 = df0[df0['最大回撤%'] < max(8.0, df0['calmar比率'].quantile(0.4))]
+                        df0 = df0[df0['交易次数'] > 30]
+                        df0 = df0[df0['交易胜率%'] > 45]
+                        df0 = df0[df0['累计收益率%'] > min(7.5, df0['累计收益率%'].quantile(0.6))]
+
+                    ls_list = []
+                    for gg, _df00 in df0.groupby(['f_func_name', 'f_name_style', ]):  # 'f_name_period',
+                        df00 = _df00.reset_index(drop=True)
+                        df00 = df00.drop_duplicates(['s_name'], keep='last')
+                        df00 = df00.tail(NS)
+                        ls_list.append(df00)
+                    all_df_list.extend(ls_list)
+
+                dfall = pd.concat(all_df_list)
+                dfall = dfall.reset_index(drop=True)
+                dfall['symbol'] = code_id
+                dfall.to_csv(end_f_stg_save_path)
+                for gg, df0 in dfall.groupby(['direction']):
+                    print(code_id, gg)
+                    print(df0.describe())
+                print(end_f_stg_save_path,"done!")

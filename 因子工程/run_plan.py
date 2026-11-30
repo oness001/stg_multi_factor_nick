@@ -7,9 +7,9 @@ PY   = r"D:\nick01\stg_multi_factor_nick\.venv12\Scripts\python.exe"
 BASE = r"D:\nick01\stg_multi_factor_nick"
 
 scripts = [
-    os.path.join(BASE, "因子工程", "run_yz_pro_V2.py"),
-    os.path.join(BASE, "因子工程", "run_yz_pro_V2-profit.py"),
-    os.path.join(BASE, "因子工程", "run_yz_pro_V2-profit-pro.py"),
+    # os.path.join(BASE, "因子工程", "run_yz_pro_V2.py"),
+    # os.path.join(BASE, "因子工程", "run_yz_pro_V2-profit.py"),
+    os.path.join(BASE, "因子工程", "run_single_stg_v3.py"),
     os.path.join(BASE, "全流程运行文档", "策略-组合优化选择-jason2.py"),
 ]
 

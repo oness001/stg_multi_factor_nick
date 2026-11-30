@@ -1471,6 +1471,12 @@ if True:
     def signal_func_style_direct(yz, M1, M2) -> np.ndarray:
         return yz
 
+
+    def signal_func_style_bzh(yz, M1, M2) -> np.ndarray:
+        bzh = (yz - talib.MA(yz, M2)) / talib.STDDEV(yz, M2)
+
+        return bzh
+
     def signal_func_style_2madiff(yz0, M1, M2) -> np.ndarray:
         yz0 = _get_factor_array(yz0, name="yz0")
         M1 = _validate_positive_period("M1", M1)
@@ -1739,9 +1745,7 @@ if True:
             yz_con_dn = yz >= yz_20_quantile
             log_dict['signal1^80qtl'] = yz_80_quantile
             log_dict['signal1^20qtl'] = yz_20_quantile
-            # log_dict['signal1^80-20qtl'] = yz_80_quantile-yz_20_quantile
-            # log_dict['signal1^2k-d-qtl'] = 2*yz_20_quantile-yz_80_quantile
-            # log_dict['signal1^3k-2d-qtl'] = 3*yz_20_quantile-2*yz_80_quantile
+
             if direction == 'long':
 
                 signal = np.full(len(yz), np.nan, dtype=np.float64)
@@ -2152,6 +2156,209 @@ if True:
             res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
         return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
 
+c_func_list = ["BB", "BB_pro", "MAMA","QT","QT_pro" ]
+c_func_param_list = [0.8, 4.2, 0.2]
+right_bzh_long={}
+if True:
+
+    right_bzh_long['right_MACD_H_direct_long'] = {'N1': ["linspace", [20, 101, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [1.1, 2.31, 0.2]], 'F4': ["arange", c_func_param_list]}
+    def right_MACD_H_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        yz0 = MACD_h(market_df, N1, N3, 9)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+
+    # right_bzh_long['right_TSI_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_TSI_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        close = market_df['close'].values
+        yz0 = TSI(close, firstperiod=N1, secondperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    # right_bzh_long['right_RSI_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RSI_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        close = market_df['close'].values
+        yz0 = RSI(close, timeperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_AROONOSC_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list]}
+    def right_AROONOSC_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        high = market_df['high'].values
+        low = market_df['low'].values
+        yz0 = talib.AROONOSC(high, low,  timeperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {**res, "signal1^yz": yz, "signal1^yz0": yz0}
+
+    right_bzh_long['right_STOCH_K_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] ,}
+    def right_STOCH_K_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCH_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_RVI_K_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_K_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = RVI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_SMI_K_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_K_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = SMI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_STOCHRSI_K_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_K_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCHRSI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {**res, "signal1^yz": yz, "signal1^yz0": yz0}
+
+    right_bzh_long['right_STOCH_J_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCH_J_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCH_j(market_df, N1, N2, N22)
+
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_RVI_J_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_J_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = RVI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_SMI_J_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_J_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = SMI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_long['right_STOCHRSI_J_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_J_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCHRSI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+
+c_func_list = ["BB", "BB_pro", "MAMA", "QT"]
+if True:
+    right_bzh_long['right_STOCH_J0_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCH_J0_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1,yz2 = STOCH_kd(market_df, N1, N2, N22)
+        yz0 = yz1-yz2
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_j0(yz,yz1, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz,"signal1^yz1": yz1,"signal1^yz2": yz2,**res}
+    right_bzh_long['right_RVI_J0_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_J0_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = RVI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz,yz1, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+
+    right_bzh_long['right_SMI_J0_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_J0_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = SMI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1,T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+    right_bzh_long['right_STOCHRSI_J0_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_J0_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = STOCHRSI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+    right_bzh_long['right_MACD_J0_direct_long'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [1.1, 2.31, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_MACD_J0_direct_long(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        yz1, yz2 = MACD_fs(market_df, N1, N3, 9)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1, T2, N3, F4, direction="long", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+
 c_func_list = ["BB", "BB_pro", "MAMA","QT"]
 c_func_param_list = [0.8, 4.2, 0.2]
 right_2madiff_long={}
@@ -2512,6 +2719,212 @@ if True:
             signal_con, up, dn = res
             res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
         return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+    
+c_func_list = ["BB", "BB_pro", "MAMA","QT","QT_pro" ]
+c_func_param_list = [0.8, 4.2, 0.2]
+right_bzh_short={}
+if True:
+
+    right_bzh_short['right_MACD_H_direct_short'] = {'N1': ["linspace", [20, 101, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [1.1, 2.31, 0.2]], 'F4': ["arange", c_func_param_list]}
+    def right_MACD_H_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        yz0 = MACD_h(market_df, N1, N3, 9)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+
+    # right_bzh_short['right_TSI_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_TSI_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        close = market_df['close'].values
+        yz0 = TSI(close, firstperiod=N1, secondperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    # right_bzh_short['right_RSI_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RSI_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        close = market_df['close'].values
+        yz0 = RSI(close, timeperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_AROONOSC_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list]}
+    def right_AROONOSC_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        high = market_df['high'].values
+        low = market_df['low'].values
+        yz0 = talib.AROONOSC(high, low,  timeperiod=N1)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {**res, "signal1^yz": yz, "signal1^yz0": yz0}
+
+    right_bzh_short['right_STOCH_K_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] ,}
+    def right_STOCH_K_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCH_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_RVI_K_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_K_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = RVI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_SMI_K_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_K_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = SMI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_STOCHRSI_K_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_K_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCHRSI_k(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {**res, "signal1^yz": yz, "signal1^yz0": yz0}
+
+    right_bzh_short['right_STOCH_J_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCH_J_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCH_j(market_df, N1, N2, N22)
+
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_RVI_J_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_J_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = RVI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_SMI_J_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_J_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = SMI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+    right_bzh_short['right_STOCHRSI_J_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_J_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz0 = STOCHRSI_j(market_df, N1, N2, N22)
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_k(yz, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz, "signal1^yz0": yz0,**res}
+
+c_func_list = ["BB", "BB_pro", "MAMA", "QT"]
+if True:
+    right_bzh_short['right_STOCH_J0_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCH_J0_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1,yz2 = STOCH_kd(market_df, N1, N2, N22)
+        yz0 = yz1-yz2
+        yz = signal_func_style_bzh(yz0,int(N1*0.5),N1)
+        res = channel_up_dn_j0(yz,yz1, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return { "signal1^yz": yz,"signal1^yz1": yz1,"signal1^yz2": yz2,**res}
+    right_bzh_short['right_RVI_J0_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_RVI_J0_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = RVI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz,yz1, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+
+    right_bzh_short['right_SMI_J0_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_SMI_J0_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = SMI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1,T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+    right_bzh_short['right_STOCHRSI_J0_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [0.5, 2.01, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_STOCHRSI_J0_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+        N2 = max(5,int(N3*0.1))
+        N22 = max(3,int(N3*0.1))
+        yz1, yz2 = STOCHRSI_kd(market_df, N1, N2, N22)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+    right_bzh_short['right_MACD_J0_direct_short'] = {'N1': ["arange", [20, 201, 10]], 'T2': c_func_list, 'N3': ['*arange', 'N1', [1.1, 2.31, 0.2]], 'F4': ["arange", c_func_param_list] }
+    def right_MACD_J0_direct_short(market_df: pd.DataFrame, N1: int, T2: str, N3: int, F4: float) -> dict:
+
+        yz1, yz2 = MACD_fs(market_df, N1, N3, 9)
+        yz0 = yz1 - yz2
+        yz = signal_func_style_bzh(yz0, int(N1 * 0.5), N1)
+        res = channel_up_dn_j0(yz, yz1, T2, N3, F4, direction="short", side="right", return_dict=True)
+        if not isinstance(res, dict):
+            signal_con, up, dn = res
+            res = {"price^signal_bool": signal_con, "signal1^up": up, "signal1^dn": dn}
+        return {"signal1^yz": yz, "signal1^yz1": yz1, "signal1^yz2": yz2, **res}
+
+    
+    
 c_func_list = ["BB", "BB_pro", "MAMA","QT"]
 c_func_param_list = [0.8, 4.2, 0.2]
 right_2madiff_short={}
