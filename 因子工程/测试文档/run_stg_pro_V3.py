@@ -199,9 +199,10 @@ if __name__ == "__main__":
         "end_date": '2026-10-30',
         "resample_rule": "1MS",
     }
+
     MP_NUM_WORKERS = 10
     NS = 15
-    stg_path_dir = rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min"
+    stg_path_dir = rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min"
     label_id = '20260501_20260830_4_1'
     label_id = '20260701_20261125_4_1'
     is_nor = "_nor"
