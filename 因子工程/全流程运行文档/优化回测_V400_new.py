@@ -22,6 +22,7 @@ import sys  # 系统相关功能
 import os  # 操作系统接口
 import json  # JSON 序列化
 import traceback  # 异常跟踪和堆栈信息
+import warnings
 from typing import Dict, List, Tuple, Union, Any, Optional  # 类型提示
 from datetime import datetime  # 日期时间处理
 from importlib import import_module  # 动态模块导入
@@ -68,16 +69,14 @@ from pymoo.termination import get_termination  # 优化终止条件
 # from optimization_checkpoint import CheckpointCallback, load_checkpoint, find_latest_checkpoint,  list_available_checkpoints
 
 
-
 # 禁用 pymoo 编译警告（提高运行速度）
 Config.warnings['not_compiled'] = False
 # ==================== 预先导入所有模块到 sys.modules ====================
 if True:
     def import_modules(m_list):
         for mm in m_list:
-
             import_module(mm)
-        
+
         _SIGNAL_FUNCTIONS = {}
         for module_path in m_list[:]:
             module = sys.modules[module_path]
@@ -88,6 +87,7 @@ if True:
                     if callable(obj):
                         _SIGNAL_FUNCTIONS[name] = obj
         return _SIGNAL_FUNCTIONS
+
 
     def load_market_data(
             code_id: str,
@@ -125,7 +125,7 @@ if True:
             #         converted.append(int(param))
             #     else:
             #         converted.append(float(param))
-            if param in ['True',"False"]:
+            if param in ['True', "False"]:
                 if param == "True":
                     converted.append(True)  # 保持字符串不变
                 else:
@@ -133,7 +133,7 @@ if True:
 
 
             elif "." in param:
-                converted.append(round(float(param),5))
+                converted.append(round(float(param), 5))
             elif param.isdigit() or ("-" in param and param.replace("-", "").isdigit()):
                 converted.append(int(param))
             else:
@@ -141,13 +141,15 @@ if True:
 
         return converted
 
+
     def parse_strategy_to_func_params(signal_name: str) -> Tuple[str]:
         """将字符串解析分解"""
         func_name, *func_params = signal_name.split("^")
 
         return func_name, *func_params
 
-    def decode_binary_vector(x: np.ndarray,config: List[Dict]) -> Dict[str, List[str]]:
+
+    def decode_binary_vector(x: np.ndarray, config: List[Dict]) -> Dict[str, List[str]]:
         """
         将 pymoo 的二进制决策向量解码为选定的策略组件（纯函数）
 
@@ -172,6 +174,7 @@ if True:
 
         return result
 
+
     def encode_strategy_to_name(decoded: Dict[str, List[str]]) -> str:
         """
         将解码后的策略转换为可读的策略名称（纯函数）
@@ -188,18 +191,20 @@ if True:
         return f"{filters}&{signals}&{exits}"
 
 # ==================== 预计算层 ====================
-if True :
+if True:
     def is_false_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([False] * len(market_df))
+
 
     def is_true_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([True] * len(market_df))
 
+
     # 1. 多进程包装函数：负责解包参数并返回 (信号名, 计算结果)
     def _worker_wrapper(args):
         name = args[0]
-        res_dict ,res_arr = cal_mutil_signal(*args)
-        return name, res_dict ,res_arr
+        res_dict, res_arr = cal_mutil_signal(*args)
+        return name, res_dict, res_arr
 
 
     # 2. 核心计算函数（顶级作用域）
@@ -212,7 +217,7 @@ if True :
             _SIGNAL_FUNCTIONS: dict,
             parse_strategy_fn: Any,
             parse_params_fn: Any
-    ) :
+    ):
 
         def get_cal_func(func_name: str) -> Any:
             if func_name in _SIGNAL_FUNCTIONS:
@@ -221,19 +226,19 @@ if True :
 
         def _eval_single(name0: str) -> np.ndarray:
             zq = name0.split("+")[0]
-            if zq in ["15min"] + ["30min",  "1h", "2h", "4h", "6h", "8h", "12h", "1D", "2D", "3D", "5D", "1W", "2W", "1M"]:
+            if zq in ["15min"] + ["30min", "1h", "2h", "4h", "6h", "8h", "12h", "1D", "2D", "3D", "5D", "1W", "2W", "1M"]:
                 name0 = name0.split("+")[1]
 
             func_name = name0.split("^")[0]
             if func_name in ['is_true_signal']:
                 res_arr = np.ones(len(market_df), dtype=bool)
-                return {"price^signal_bool":res_arr},res_arr
+                return {"price^signal_bool": res_arr}, res_arr
             elif func_name in ['is_false_signal']:
                 res_arr = np.zeros(len(market_df), dtype=bool)
-                return {"price^signal_bool":res_arr},res_arr
+                return {"price^signal_bool": res_arr}, res_arr
             elif ("^" not in name0) or (func_name in extra_exit_names) or func_name.startswith("trail") or "trail" in func_name:
                 res_arr = res0
-                return {"price^signal_bool":res_arr},res_arr
+                return {"price^signal_bool": res_arr}, res_arr
             else:
                 func_name_parsed, *func_params = parse_strategy_fn(name0)
                 func = get_cal_func(func_name_parsed)
@@ -244,21 +249,22 @@ if True :
                     if "price^signal_bool" in res:
                         result_dict = res
                     else:
-                        raise  KeyError(f"信号 '{name0}' 返回值中缺少 'price^signal_bool'")
+                        raise KeyError(f"信号 '{name0}' 返回值中缺少 'price^signal_bool'")
                 elif isinstance(res, pd.Series):
-                    result_dict = { "price^signal_bool": res.values}
+                    result_dict = {"price^signal_bool": res.values}
                 elif isinstance(res, np.ndarray):
-                    result_dict = { "price^signal_bool": res}
+                    result_dict = {"price^signal_bool": res}
                 else:
                     raise TypeError(f"信号 '{name0}' 返回值类型错误: {type(res)}")
 
                 return result_dict, result_dict.get("price^signal_bool")
-        res_signal_dict ={}
+
+        res_signal_dict = {}
         if "|" in name:
             name_res = []
             names = name.split("|")
             for _name in names:
-                resdict,res_arr = _eval_single(_name)
+                resdict, res_arr = _eval_single(_name)
                 name_res.append(res_arr)
                 res_signal_dict[_name] = resdict
 
@@ -283,7 +289,7 @@ if True :
             else:
                 all_res = res_arr
 
-            return res_signal_dict,all_res
+            return res_signal_dict, all_res
 
 
     # 3. 预计算主函数
@@ -292,8 +298,8 @@ if True :
             signal_names: List[str],
             pool_concatenate: str = 'or',
             _SIGNAL_FUNCTIONS: dict = None,
-            zq :str = "15min",
-            cpu_num = 8
+            zq: str = "15min",
+            cpu_num=8
     ) -> Dict[str, np.ndarray]:
         '''
         计算 每一个部分的信号，返回字典
@@ -302,7 +308,7 @@ if True :
         if _SIGNAL_FUNCTIONS is None:
             _SIGNAL_FUNCTIONS = {}
 
-        if zq in ["30min", "1h","2h","4h","6h","8h","12h","1D","2D","3D","5D","1W","2W","1M"]:
+        if zq in ["30min", "1h", "2h", "4h", "6h", "8h", "12h", "1D", "2D", "3D", "5D", "1W", "2W", "1M"]:
             market_df_full_zq = resample_market_data(market_df, zq)
         else:
             market_df_full_zq = market_df
@@ -310,7 +316,6 @@ if True :
         base_time = market_df['datetime']
         aim_time = market_df_full_zq['datetime']
         time_name = "datetime"
-
 
         show_progress = True
         extra_exit_names = ["trailing_stop", "trail_stop", "fixed_bars", "stop_loss", "take_profit"]
@@ -348,10 +353,10 @@ if True :
                     res_iter = tqdm(res_iter, total=len(tasks), desc=f"预计算{len(signal_names)}: {pool_concatenate} 信号")
                 for name, res_dict, res_arr in res_iter:
                     res0 = {name: res_arr}
-                    if zq in ["30min", "1h","2h","4h","6h","8h","12h","1D"]:
+                    if zq in ["30min", "1h", "2h", "4h", "6h", "8h", "12h", "1D"]:
                         inv_num = int(pd.Timedelta(zq) / pd.Timedelta("15min"))
-                        res0 = trans_data_to_base_time(res0,inv_num,aim_time,base_time,time_name)
-                        res_dict = {k: trans_data_to_base_time(v,inv_num,aim_time,base_time,time_name) for k,v in res_dict.items()}
+                        res0 = trans_data_to_base_time(res0, inv_num, aim_time, base_time, time_name)
+                        res_dict = {k: trans_data_to_base_time(v, inv_num, aim_time, base_time, time_name) for k, v in res_dict.items()}
 
                     all_res.update(res0)
                     all_res_dict.update(res_dict)
@@ -362,9 +367,9 @@ if True :
             if show_progress:
                 task_iter = tqdm(tasks, desc=f"预计算{len(signal_names)}: {pool_concatenate} 信号")
             for task in task_iter:
-                name, res_dict ,res_arr = _worker_wrapper(task)
+                name, res_dict, res_arr = _worker_wrapper(task)
                 res0 = {name: res_arr}
-                if zq in ["30min",  "1h", "2h", "4h", "6h", "8h", "12h", "1D"]:
+                if zq in ["30min", "1h", "2h", "4h", "6h", "8h", "12h", "1D"]:
                     inv_num = int(pd.Timedelta(zq) / pd.Timedelta("15min"))
                     res0 = trans_data_to_base_time(res0, inv_num, aim_time, base_time, time_name="datetime")
                     res_dict = {k: trans_data_to_base_time(v, inv_num, aim_time, base_time, time_name) for k, v in res_dict.items()}
@@ -402,7 +407,7 @@ if True :
             datetime_series: pd.Series,
             datetime_series_15: pd.Series,
             time_name="datetime",
-            base_rule = '15min',
+            base_rule='15min',
     ) -> Dict:
         if inv_num == 1:
             signal_dict_new = signal_dict
@@ -415,7 +420,7 @@ if True :
             signal_dict_new = {}
             for col in signal_df_new.columns:
                 a = signal_df_new[col].values
-                if None in a :
+                if None in a:
                     ao = a.astype(object)
                     ao[pd.isna(ao)] = False
                     signal_dict_new[col] = ao.astype(bool)
@@ -424,38 +429,39 @@ if True :
 
         return signal_dict_new
 
-    def precomputed_data_func(market_df_full, strategy_config,start,end,_SIGNAL_FUNCTIONS):
+
+    def precomputed_data_func(market_df_full, strategy_config, start, end, _SIGNAL_FUNCTIONS):
         precomputed_data_full = {}
         precomputed_data_full_all = {}
         logger.info("正在过滤到目标回测时间段...")
         period_cond = (market_df_full["datetime"] >= start) & (market_df_full["datetime"] <= end)
         period_cond_np = period_cond.values
-        for name,cfg0 in strategy_config.items():
+        for name, cfg0 in strategy_config.items():
             name00 = cfg0['name']
             combination00 = cfg0['combination']
             items00 = cfg0.get('items', [])
             stg_dict = {}
             for stg0 in items00:
                 zq = stg0.split("+")[0]
-                if zq in ["15min"]+["30min",  "1h", "2h", "4h", "6h", "8h", "12h", "1D", "2D", "3D", "5D", "1W", "2W", "1M"]:
+                if zq in ["15min"] + ["30min", "1h", "2h", "4h", "6h", "8h", "12h", "1D", "2D", "3D", "5D", "1W", "2W", "1M"]:
                     stg_dict.setdefault(zq, []).append(stg0)
                 else:
                     stg_dict.setdefault("15min", []).append(stg0)
 
-            for zq,stg_list0 in stg_dict.items():
+            for zq, stg_list0 in stg_dict.items():
 
-                res_arr_dict,res_all_dict = precompute_all_signals(market_df_full, stg_list0, combination00,_SIGNAL_FUNCTIONS,zq,1)
-                for _name,_arr in res_arr_dict.items():
+                res_arr_dict, res_all_dict = precompute_all_signals(market_df_full, stg_list0, combination00, _SIGNAL_FUNCTIONS, zq, 1)
+                for _name, _arr in res_arr_dict.items():
                     res_arr_dict[_name] = _arr[period_cond_np]
-                for _name,_arr_dict in res_all_dict.items():
-                    for _name_yz,_arr in _arr_dict.items():
+                for _name, _arr_dict in res_all_dict.items():
+                    for _name_yz, _arr in _arr_dict.items():
                         res_all_dict[_name][_name_yz] = _arr[period_cond_np]
 
                 precomputed_data_full.setdefault(name00, {}).update(res_arr_dict)
                 precomputed_data_full_all.setdefault(name00, {}).update(res_all_dict)
 
         market_df_full_filter = market_df_full[period_cond].reset_index(drop=True)
-        return market_df_full_filter,precomputed_data_full,precomputed_data_full_all
+        return market_df_full_filter, precomputed_data_full, precomputed_data_full_all
 
 # 信号计算统计-
 if True:
@@ -494,12 +500,12 @@ if True:
         # close_pos_con = (pos_series != pos_series.shift(-1))
         # ==================== 基础收益率计算 ====================
         # 交易成本
-        fees_series = fees * (open_pos_con.astype(int) + close_pos_con.astype(int))*pos_series.abs()
+        fees_series = fees * (open_pos_con.astype(int) + close_pos_con.astype(int)) * pos_series.abs()
 
         open_p_series = pd.Series(np.where(open_pos_con, open_series, np.nan), index=index_series).ffill()
         per_cum_jz_series = (close_series / open_p_series - 1) * pos_series
 
-        if jz_mode :
+        if jz_mode:
             # 复利收益
             per_jz_nofee = close_series.pct_change(1).fillna(0) * pos_series
             per_jz_nofee[trans_pos_con1] = per_cum_jz_series
@@ -509,14 +515,12 @@ if True:
             jz_series = (per_jz_series + 1).cumprod()
 
             # plt.plot(jz_series)
-        if jz_mode == 'd': #jz_mode == 'd'
+        if jz_mode == 'd':  # jz_mode == 'd'
             # 单利收益
             # 单利模式
             per_jz_nofee_2 = per_cum_jz_series.diff(1)
             per_jz_nofee_2[trans_pos_con1] = per_cum_jz_series
-            jz_series = ((per_jz_nofee_2-fees_series).cumsum()  + 1).fillna(1)
-
-
+            jz_series = ((per_jz_nofee_2 - fees_series).cumsum() + 1).fillna(1)
 
         # ==================== 基础指标 ====================
         # 总收益率, 年化收益率, 年化波动率
@@ -574,6 +578,9 @@ if True:
             ave_hold_bars = 0.0
             trade_win_rate = 0.0
             profit_factor = 0.0
+            max_consecutive_wins = 0
+            max_consecutive_losses = 0
+            max_period_sum_rate = 100.0
         else:
             # 平均持仓周期
             ave_hold_bars = np.sum(per_hold_bars_series) / trades_count * delta_inv
@@ -594,6 +601,15 @@ if True:
             avg_loss = np.mean(per_pnl_value[loss_con]) if loss_count > 0 else 0.0
             profit_factor = avg_win / abs(avg_loss) if avg_loss != 0 else 100
 
+            # 连续盈亏次数与收益集中度（与 basic_metricsv3 口径一致，供月度窗口指标使用）
+            pnl_valid = per_pnl_value.dropna().to_numpy()
+            max_consecutive_wins = max_consecutive(pnl_valid > 0)
+            max_consecutive_losses = max_consecutive(pnl_valid < 0)
+            period_num = 10
+            pnl_chunks = np.array_split(per_pnl_value.to_numpy(), period_num)
+            chunk_sum = np.array([0.0 if np.isnan(chunk).all() else np.nansum(chunk) for chunk in pnl_chunks])
+            max_period_sum_rate = (100 * np.max(chunk_sum) / total_returns) if abs(total_returns) > 1e-12 else 100.0
+
         # ==================== 组装结果 ====================
         metrics = {
             "累计收益率%": float(round(total_returns * 100, 3)),
@@ -609,16 +625,20 @@ if True:
             "交易胜率%": float(round(trade_win_rate * 100, 3)),
             "盈亏比": float(round(profit_factor, 3)),
             "bar胜率%": float(round(bar_win_rate * 100, 3)),
+            "最大连续盈利次数": int(max_consecutive_wins),
+            "最大连续亏损次数": int(max_consecutive_losses),
+            "max_period_sum_rate": float(round(max_period_sum_rate, 3)),
             "交易成本占比%": float(round(total_cost * 100, 3))
         }
 
         if time_start is None:
             metrics = {f"{k}": v for k, v in metrics.items()}
-            metrics = {**{ "开始时间": time_series.iloc[0], "结束时间": time_series.iloc[-1]}, **metrics,**{"策略名称": strategy_name}}
+            metrics = {**{"开始时间": time_series.iloc[0], "结束时间": time_series.iloc[-1]}, **metrics, **{"策略名称": strategy_name}}
         else:
             metrics = {f"{time_start:%Y-%m-%d}+{k}": v for k, v in metrics.items()}
 
         return jz_series, metrics
+
 
     def ffill_numpy(arr: np.ndarray, limit: Optional[int] = None) -> np.ndarray:
         """
@@ -642,6 +662,7 @@ if True:
 
         return result
 
+
     def max_consecutive(cond):
         if not np.any(cond):
             return 0
@@ -651,6 +672,7 @@ if True:
         ends = np.where(diff == -1)[0]
         lengths = ends - starts
         return int(lengths.max()) if len(lengths) > 0 else 0
+
 
     def basic_metrics_num(
             positions: np.ndarray,
@@ -845,6 +867,7 @@ if True:
 
         return jz_arr, metrics
 
+
     def basic_metricsv3(
             positions: np.ndarray,
             close: np.ndarray,
@@ -874,7 +897,7 @@ if True:
             "交易次数": int(0),
             "均持天数": float(round(0, 3)),
             # "max_period_sum": float(round(0, 3)),
-            "max_period_sum_rate" : float(round(100, 3)),
+            "max_period_sum_rate": float(round(100, 3)),
             "交易胜率%": float(round(0 * 100, 3)),
             "盈亏比": float(round(0, 3)),
             "ln盈亏比": float(round(0, 3)),
@@ -905,8 +928,8 @@ if True:
 
         # --- 交易成本 ---
         # fee_arr = fees * (is_open_pos.astype(np.float64) + is_close_pos.astype(np.float64)) * np.abs(pos)
-        pos_diff = np.diff(pos,prepend=0)
-        fee_arr = fees *  np.abs(pos_diff)
+        pos_diff = np.diff(pos, prepend=0)
+        fee_arr = fees * np.abs(pos_diff)
         total_cost = np.sum(fee_arr)
 
         # --- 复利收益 ---
@@ -1032,11 +1055,10 @@ if True:
             # max12_pnl = max_sort[-2:] if len(max_sort) > 1 else max_sort[-1:]
             # max_pnl = np.sum(max12_pnl)
 
-
             mean_pnl = np.nanmean(pnl_rate)
             std_pnl = np.nanstd(pnl_rate)
-                # stability_pnl = mean_pnl / std_pnl if std_pnl > 1e-11 else 0.0
-                # kurtosis_pnl = np.nanmean(((pnl_rate - mean_pnl) / std_pnl) ** 4) - 3 if trades_count > 3 and std_pnl > 1e-11 else 0.0
+            # stability_pnl = mean_pnl / std_pnl if std_pnl > 1e-11 else 0.0
+            # kurtosis_pnl = np.nanmean(((pnl_rate - mean_pnl) / std_pnl) ** 4) - 3 if trades_count > 3 and std_pnl > 1e-11 else 0.0
             cost_rate = total_cost / (np.nansum(pnl_rate) + total_cost) if mean_pnl > 0 else 1
             is_profit = (pnl_rate > 0) & valid_mask
             is_loss = (pnl_rate <= 0) & valid_mask
@@ -1079,7 +1101,7 @@ if True:
             "交易次数": int(trades_count),
             "均持天数": float(round(avg_hold_days, 3)),
             # "max_period_sum": float(round(max_period_sum, 3)),
-            "max_period_sum_rate" : float(round(100*max_period_sum / total_return, 3)),
+            "max_period_sum_rate": float(round(100 * max_period_sum / total_return, 3)),
             "交易胜率%": float(round(trade_win_rate * 100, 3)),
             "盈亏比": float(round(profit_factor, 3)),
             "ln盈亏比": float(round(ln_profit_factor, 3)),
@@ -1136,16 +1158,16 @@ if True:
         mkdf["pos"] = mkdf["pos"].shift(1).fillna(0)
 
         cum_curve, all_metrics = basic_metricsv3(
-                positions=mkdf["pos"].to_numpy(),
-                close=mkdf["close"].to_numpy(),
-                open=mkdf["open"].to_numpy(),
-                datetime_arr=mkdf["datetime"].to_numpy(),
-                strategy_name=combo_name,
-                fees=transaction_cost,
-                rf=rf,
-                jz_mode=jz_mode,
-                time_start=None
-            )
+            positions=mkdf["pos"].to_numpy(),
+            close=mkdf["close"].to_numpy(),
+            open=mkdf["open"].to_numpy(),
+            datetime_arr=mkdf["datetime"].to_numpy(),
+            strategy_name=combo_name,
+            fees=transaction_cost,
+            rf=rf,
+            jz_mode=jz_mode,
+            time_start=None
+        )
 
         # plt.plot(cum_curve)
         # plt.plot(mkdf["close"]/mkdf["close"].iloc[0],color="r")
@@ -1154,7 +1176,7 @@ if True:
         # 计算子时段指标（如果需要）
         if resample_rule:
             for time_start, sub_df in mkdf.resample(resample_rule, on='datetime', closed="left", label="left"):
-                if sub_df['datetime'].max() -sub_df['datetime'].min() <pd.Timedelta(days=5):
+                if sub_df['datetime'].max() - sub_df['datetime'].min() < pd.Timedelta(days=5):
                     continue
 
                 else:
@@ -1182,8 +1204,7 @@ if True:
         return cum_curve, all_metrics
 
 
-
-    def generate_position_series3(market_df,precomputed_data,decoded_params,entry_filter_vote_size,direction = 1,_SIGNAL_FUNCTIONS={}):
+    def generate_position_series3(market_df, precomputed_data, decoded_params, entry_filter_vote_size, direction=1, _SIGNAL_FUNCTIONS={}):
         """
         从过滤器和信号生成持仓序列（纯函数）
 
@@ -1200,19 +1221,19 @@ if True:
         """
         if direction in [True, 1, "long"]:
             direction = 1
-        elif direction in [False, 0,-1, "short"]:
-            direction =  -1
+        elif direction in [False, 0, -1, "short"]:
+            direction = -1
         else:
             raise ValueError("direction must be 1 or 0 or -1")
         # 构建入场过滤器组合
-        entry_filter_combined = [(name, np.array(precomputed_data["EntryFilters"][name],dtype=np.bool_)) for name in  decoded_params.get("EntryFilters",[])]
+        entry_filter_combined = [(name, np.array(precomputed_data["EntryFilters"][name], dtype=np.bool_)) for name in decoded_params.get("EntryFilters", [])]
         # 构建入场信号组合
-        entry_signal_combined = [(name, np.array(precomputed_data["EntrySignals"][name],dtype=np.bool_)) for name in  decoded_params.get("EntrySignals",[])]
+        entry_signal_combined = [(name, np.array(precomputed_data["EntrySignals"][name], dtype=np.bool_)) for name in decoded_params.get("EntrySignals", [])]
         # 构建出场信号组合
-        exit_signal_combined = [(name, np.array(precomputed_data["ExitSignals"][name],dtype=np.bool_)) for name in  decoded_params.get("ExitSignals",[]) if 'trail' not in name ]
+        exit_signal_combined = [(name, np.array(precomputed_data["ExitSignals"][name], dtype=np.bool_)) for name in decoded_params.get("ExitSignals", []) if 'trail' not in name]
 
         # 构建追踪出场信号组合
-        exit_trail_signal_combined = [name for name in decoded_params.get("trail_ExitSignals",[])]
+        exit_trail_signal_combined = [name for name in decoded_params.get("trail_ExitSignals", [])]
 
         # 第一步：构建入场过滤条件
         entry_filter_names = []
@@ -1220,8 +1241,7 @@ if True:
         f_names, f_arrays = zip(*entry_filter_combined)
         entry_filter_names.append("|".join(f_names))
         entry_filter_sum.append(np.sum(f_arrays, axis=0) >= entry_filter_vote_size[0])
-        entry_filter = np.all(entry_filter_sum, axis=0) # t\f
-
+        entry_filter = np.all(entry_filter_sum, axis=0)  # t\f
 
         # 第二步：构建入场信号条件
         entry_signal_names = []
@@ -1235,40 +1255,39 @@ if True:
         # 第三步：整合入场条件（过滤 AND 信号）
         entry_signal = entry_filter & entry_signal
 
-
         # 第四步：构建出场点位
         if exit_signal_combined:
             exit_name0, x_array = zip(*exit_signal_combined)
             exit_signal_array = list(x_array)
         else:
-            exit_name0 =[]
+            exit_name0 = []
             exit_signal_array = []
 
-        exit_signal_names = ["|".join(list(exit_name0) )]
+        exit_signal_names = ["|".join(list(exit_name0))]
         # 转换为 numpy 数组
         exit_signal_array = np.any(exit_signal_array, axis=0).astype(np.bool_) if exit_signal_array else np.zeros(len(market_df), dtype=np.bool_)
         exit_signal_sum = [exit_signal_array]
-        exit_dict ={}
+        exit_dict = {}
         for exit_trail0 in exit_trail_signal_combined:
             func_name, *func_params = parse_strategy_to_func_params(exit_trail0)
 
             func = _SIGNAL_FUNCTIONS.get(func_name)  # 自动查找
 
             params = parse_params_to_types(func_params)
-            market_df['entry_signal'] = entry_signal.astype(int) if direction >0 else (entry_signal.astype(int) * -1)
-            market_df['exit_signal'] = exit_signal_array.astype(int)*-1 if direction >0  else (exit_signal_array.astype(int) )
+            market_df['entry_signal'] = entry_signal.astype(int) if direction > 0 else (entry_signal.astype(int) * -1)
+            market_df['exit_signal'] = exit_signal_array.astype(int) * -1 if direction > 0 else (exit_signal_array.astype(int))
             exit_res = func(market_df, *params)
-            if isinstance(exit_res,Dict):
+            if isinstance(exit_res, Dict):
                 exit_signal = exit_res.get('price^signal_bool')
                 exit_signal_sum.append(exit_signal)
 
             else:
                 exit_signal = exit_res
-                if len(exit_signal) >0:
+                if len(exit_signal) > 0:
                     exit_signal_sum.append(exit_signal)
-                exit_res = {'price^signal_bool':exit_res}
+                exit_res = {'price^signal_bool': exit_res}
 
-            exit_dict.update({exit_trail0:exit_res})
+            exit_dict.update({exit_trail0: exit_res})
 
         exit_signal = np.any(exit_signal_sum, axis=0)
         # 第六步：生成组合名称和持仓序列
@@ -1280,12 +1299,104 @@ if True:
         exit_signal = pd.Series(exit_signal, index=market_df.index, dtype=bool)
         position_series = pd.Series(np.nan, index=market_df.index, dtype=int)
 
-        position_series.loc[entry_signal] = 1 if direction >0  else -1
+        position_series.loc[entry_signal] = 1 if direction > 0 else -1
         position_series.loc[exit_signal] = 0
         position_series.ffill(inplace=True)
 
+        return combo_name, position_series, exit_dict
 
-        return combo_name,position_series,exit_dict
+
+    def generate_position_series4(market_df, entry_filter_combined, entry_signal_combined, exit_signal_combined, exit_trail_signal_combined, entry_filter_vote_size, direction=1, _SIGNAL_FUNCTIONS={}):
+        """
+        从过滤器和信号生成持仓序列（纯函数）
+
+        Args:
+            market_df: 市场数据 DataFrame
+            entry_filter_combined: 入场过滤器组合列表
+            entry_signal_combined: 入场信号组合列表
+            exit_signal_combined: 出场信号组合列表
+            entry_filter_vote_size: 每个过滤器组需要的投票数
+            ignore_new_entry: 持仓时是否忽略新的入场条件
+            direction_long: 交易方向（True=做多，False=做空）
+        Returns:
+            Tuple[str, pd.Series]: (策略名称, 持仓序列)
+        """
+        if direction in [True, 1, "long"]:
+            direction = 1
+        elif direction in [False, 0, -1, "short"]:
+            direction = -1
+        else:
+            raise ValueError("direction must be 1 or 0 or -1")
+
+        # 第一步：构建入场过滤条件
+        entry_filter_names = []
+        entry_filter_sum = []
+        f_names, f_arrays = zip(*entry_filter_combined)
+        entry_filter_names.append("|".join(f_names))
+        entry_filter_sum.append(np.sum(f_arrays, axis=0) >= entry_filter_vote_size[0])
+        entry_filter = np.all(entry_filter_sum, axis=0)  # t\f
+
+        # 第二步：构建入场信号条件
+        entry_signal_names = []
+        entry_signal_sum = []
+        e_names, e_arrays = zip(*entry_signal_combined)
+        entry_signal_names.append("|".join(e_names))
+        entry_signal_sum.append(np.any(e_arrays, axis=0))
+
+        entry_signal = np.any(entry_signal_sum, axis=0)
+
+        # 第三步：整合入场条件（过滤 AND 信号）
+        entry_signal = entry_filter & entry_signal
+
+        # 第四步：构建出场点位
+        if exit_signal_combined:
+            exit_name0, x_array = zip(*exit_signal_combined)
+            exit_signal_array = list(x_array)
+        else:
+            exit_name0 = []
+            exit_signal_array = []
+
+        exit_signal_names = ["|".join(list(exit_name0))]
+        # 转换为 numpy 数组
+        exit_signal_array = np.any(exit_signal_array, axis=0).astype(np.bool_) if exit_signal_array else np.zeros(len(market_df), dtype=np.bool_)
+        exit_signal_sum = [exit_signal_array]
+        exit_dict = {}
+        for exit_trail0 in exit_trail_signal_combined:
+            func_name, *func_params = parse_strategy_to_func_params(exit_trail0)
+
+            func = _SIGNAL_FUNCTIONS.get(func_name)  # 自动查找
+
+            params = parse_params_to_types(func_params)
+            market_df['entry_signal'] = entry_signal.astype(int) if direction > 0 else (entry_signal.astype(int) * -1)
+            market_df['exit_signal'] = exit_signal_array.astype(int) * -1 if direction > 0 else (exit_signal_array.astype(int))
+            exit_res = func(market_df, *params)
+            if isinstance(exit_res, Dict):
+                exit_signal = exit_res.get('price^signal_bool')
+                exit_signal_sum.append(exit_signal)
+
+            else:
+                exit_signal = exit_res
+                if len(exit_signal) > 0:
+                    exit_signal_sum.append(exit_signal)
+                exit_res = {'price^signal_bool': exit_res}
+
+            exit_dict.update({exit_trail0: exit_res})
+
+        exit_signal = np.any(exit_signal_sum, axis=0)
+        # 第六步：生成组合名称和持仓序列
+        combo_name = f"{'|'.join(entry_filter_names)}&{'|'.join(entry_signal_names)}&{'|'.join(exit_signal_names)}&{'|'.join(list(exit_trail_signal_combined))}"
+        direction_name = 'long' if direction > 0 else 'short'
+        combo_name += rf"&{direction_name}"
+
+        entry_signal = pd.Series(entry_signal, index=market_df.index, dtype=bool)
+        exit_signal = pd.Series(exit_signal, index=market_df.index, dtype=bool)
+        position_series = pd.Series(np.nan, index=market_df.index, dtype=int)
+
+        position_series.loc[entry_signal] = 1 if direction > 0 else -1
+        position_series.loc[exit_signal] = 0
+        position_series.ffill(inplace=True)
+
+        return combo_name, position_series, exit_dict
 
 
     def evaluate_single_strategy(
@@ -1308,35 +1419,86 @@ if True:
         """
         direction = decoded_params.get('direction')
         market_df = market_df.copy()
-        direction_name = 'long' if direction == 'long'  else 'short'
 
+        if direction in ["long", "short"]:
+            direction_name = 'long' if direction == 'long' else 'short'
 
-        combo_name, position_series ,exit_res_dict = generate_position_series3(
-                                                    market_df=market_df,
-                                                    precomputed_data= precomputed_data,
-                                                    decoded_params=decoded_params,
-                                                    entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
-                                                    direction = direction,
-                                                    _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
-                                                )
-        if combo_name.split('&')[-1]  not in ['long', 'short']:
-            combo_name += f'&{direction_name}'
+            combo_name, position_series, exit_res_dict = generate_position_series3(
+                market_df=market_df,
+                precomputed_data=precomputed_data,
+                decoded_params=decoded_params,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=direction,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            position_series = position_series.values
+            if combo_name.split('&')[-1] not in ['long', 'short']:
+                combo_name += f'&{direction_name}'
+
+        elif direction == "both":
+            direction_name = 'both'
+
+            # 构建入场过滤器组合
+            entry_filter_combined = [(name, np.array(precomputed_data["EntryFilters"][name], dtype=np.bool_)) for name in decoded_params.get("EntryFilters", [])]
+            # 构建入场信号组合
+            entry_signal_combined = [(name, np.array(precomputed_data["EntrySignals"][name], dtype=np.bool_)) for name in decoded_params.get("EntrySignals", [])]
+            # 构建出场信号组合
+            exit_signal_combined = [(name, np.array(precomputed_data["ExitSignals"][name], dtype=np.bool_)) for name in decoded_params.get("ExitSignals", []) if 'trail' not in name]
+            exit_trail_signal_combined = [name for name in decoded_params.get("trail_ExitSignals", [])]
+
+            combo_name, position_series_long, exit_res_dict = generate_position_series4(
+                market_df,
+                entry_filter_combined,
+                entry_signal_combined,
+                exit_signal_combined,
+                exit_trail_signal_combined,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=1,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            entry_filter_combined = [(name, np.where(pos_arr, False, True)) for name, pos_arr in entry_filter_combined]
+
+            _, position_series_short, exit_res_dict = generate_position_series4(
+                market_df,
+                entry_filter_combined,
+                exit_signal_combined,
+                entry_signal_combined,
+                exit_trail_signal_combined,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=-1,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            position_series = np.sum([position_series_long.values, position_series_short.values], axis=0)
+            combo_name = combo_name.replace("&long","&both").replace("&short","&both")
 
         jz_series, metrics = compute_backtest_metrics_with_jz(
-                                    market_df=market_df,
-                                    position_series=position_series.values,
-                                    combo_name=combo_name,
-                                    transaction_cost=backtest_config["transaction_cost"],
-                                    rf=backtest_config.get("rf", 0.00),
-                                    jz_mode=backtest_config["jz_mode"],
-                                    resample_rule=backtest_config.get("resample_rule", ""),
-                                )
+            market_df=market_df,
+            position_series=position_series,
+            combo_name=combo_name,
+            transaction_cost=backtest_config["transaction_cost"],
+            rf=backtest_config.get("rf", 0.00),
+            jz_mode=backtest_config["jz_mode"],
+            resample_rule=backtest_config.get("resample_rule", ""),
+        )
         market_df['jz'] = jz_series
+        # import matplotlib
+        # import matplotlib.pyplot as plt
+        #
+        # matplotlib.use('tkAgg')
+        # matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 中文字体
+        # matplotlib.rcParams['axes.unicode_minus'] = False  # 负号显示
+        #
+        # plt.subplot(211)
+        # plt.plot(market_df['jz'])
+        # plt.subplot(212)
+        # plt.plot(position_series_long)
+        # plt.plot(position_series_short)
+        #
+        # plt.show()
 
+        return combo_name, position_series, jz_series, metrics, exit_res_dict
 
-        return combo_name, position_series.values, jz_series, metrics,exit_res_dict
-
-#运行测试单策略
+# 运行测试单策略
 if True:
     def run_strategy_single0(
             code_id: str,
@@ -1354,20 +1516,20 @@ if True:
         if CLEAR_EXIT_CACHE is not None:
             CLEAR_EXIT_CACHE()
 
-        stf_part_name = list( stg_name_list_cfg.keys())
+        stf_part_name = list(stg_name_list_cfg.keys())
         logger.info("正在加载市场数据...")
         market_df_full = load_market_data(code_id, start, end, market_data_paths)
         all_cl_params = {}
         for single_cl_params0 in decoded_params:
             single_clcfg0 = {}
-            for ix ,part_str in enumerate(single_cl_params0.split('&')):
+            for ix, part_str in enumerate(single_cl_params0.split('&')):
                 if part_str in ['long', 'short']:
                     single_clcfg0['direction'] = part_str
 
                     continue
                 part_name = stf_part_name[ix]
-                stg_name_list_cfg[part_name]['items'].extend( [i for i in part_str.split('|')])
-                single_clcfg0[part_name] =  [i for i in part_str.split('|')]
+                stg_name_list_cfg[part_name]['items'].extend([i for i in part_str.split('|')])
+                single_clcfg0[part_name] = [i for i in part_str.split('|')]
 
             all_cl_params[single_cl_params0] = single_clcfg0
         stg_cfg0 = []
@@ -1376,12 +1538,12 @@ if True:
             v['items'] = list(set(v['items']))
             stg_cfg0.append(v)
 
-        all_signals = {config0["name"] : config0 for config0 in stg_cfg0}
+        all_signals = {config0["name"]: config0 for config0 in stg_cfg0}
 
         # 预计算所有信号
         logger.info("正在预计算所有信号...")
 
-        market_df,precomputed_data,precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals,start,end,_SIGNAL_FUNCTIONS)
+        market_df, precomputed_data, precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals, start, end, _SIGNAL_FUNCTIONS)
 
         all_metrics = []
         all_stg_names = []
@@ -1391,10 +1553,10 @@ if True:
         market_df0 = market_df.copy()
         run_single_func0 = partial(evaluate_single_strategy,
                                    market_df0,
-                                         precomputed_data,
-                                         backtest_config,
-                                         _SIGNAL_FUNCTIONS
-                                        )
+                                   precomputed_data,
+                                   backtest_config,
+                                   _SIGNAL_FUNCTIONS
+                                   )
         exit_all_res_dict = {}
         for raw_strategy_key, single_cl_params0 in all_cl_params.items():
             if raw_strategy_key in processed_raw_strategies:
@@ -1404,7 +1566,7 @@ if True:
             processed_raw_strategies.add(raw_strategy_key)
 
             try:
-                combo_name, position_series, jz_series, metrics,exit_res_dict = run_single_func0(decoded_params=single_cl_params0)
+                combo_name, position_series, jz_series, metrics, exit_res_dict = run_single_func0(decoded_params=single_cl_params0)
                 exit_all_res_dict[raw_strategy_key] = exit_res_dict
 
             except Exception as e:
@@ -1436,7 +1598,7 @@ if True:
             # 及时清理临时数据
             del temp_pos_df, temp_jz_df
 
-        return (all_stg_names, all_pos_df, all_jz_df), all_metrics,(precomputed_data_full_all,exit_all_res_dict)
+        return (all_stg_names, all_pos_df, all_jz_df), all_metrics, (precomputed_data_full_all, exit_all_res_dict)
 
 
     def run_strategy_single(
@@ -1455,20 +1617,20 @@ if True:
         if CLEAR_EXIT_CACHE is not None:
             CLEAR_EXIT_CACHE()
 
-        stf_part_name = list( stg_name_list_cfg.keys())
+        stf_part_name = list(stg_name_list_cfg.keys())
         logger.info("正在加载市场数据...")
         market_df_full = load_market_data(code_id, start, end, market_data_paths)
         all_cl_params = {}
         for single_cl_params0 in decoded_params:
             single_clcfg0 = {}
-            for ix ,part_str in enumerate(single_cl_params0.split('&')):
-                if part_str in ['long', 'short']:
+            for ix, part_str in enumerate(single_cl_params0.split('&')):
+                if part_str in ['long', 'short', "both"]:
                     single_clcfg0['direction'] = part_str
 
                     continue
                 part_name = stf_part_name[ix]
-                stg_name_list_cfg[part_name]['items'].extend( [i for i in part_str.split('|')])
-                single_clcfg0[part_name] =  [i for i in part_str.split('|')]
+                stg_name_list_cfg[part_name]['items'].extend([i for i in part_str.split('|')])
+                single_clcfg0[part_name] = [i for i in part_str.split('|')]
 
             all_cl_params[single_cl_params0] = single_clcfg0
         stg_cfg0 = []
@@ -1477,19 +1639,19 @@ if True:
             v['items'] = list(set(v['items']))
             stg_cfg0.append(v)
 
-        all_signals = {config0["name"] : config0 for config0 in stg_cfg0}
+        all_signals = {config0["name"]: config0 for config0 in stg_cfg0}
 
         # 预计算所有信号
         logger.info("正在预计算所有信号...")
-        market_df,precomputed_data,precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals,start,end,_SIGNAL_FUNCTIONS)
+        market_df, precomputed_data, precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals, start, end, _SIGNAL_FUNCTIONS)
 
         market_df0 = market_df.copy()
         run_single_func0 = partial(evaluate_single_strategy,
                                    market_df0,
-                                         precomputed_data,
-                                         backtest_config,
-                                         _SIGNAL_FUNCTIONS
-                                        )
+                                   precomputed_data,
+                                   backtest_config,
+                                   _SIGNAL_FUNCTIONS
+                                   )
         exit_all_res_dict = {}
         backtest_res_dict = {}
         backtest_res_dict.setdefault("market_data", {})['market_data'] = market_df0
@@ -1515,8 +1677,7 @@ if True:
 
         precomputed_data_full_all['trail_ExitSignals'] = exit_all_res_dict
 
-        return backtest_res_dict,precomputed_data_full_all
-
+        return backtest_res_dict, precomputed_data_full_all
 
 if 1:
     import multiprocessing as mp
@@ -1562,14 +1723,14 @@ if 1:
         try:
             ctx = _EVAL_WORKER_CTX
             # 只提取 metrics，不接收和保存任何 Series
-            _, _, _, metrics, _ = evaluate_single_strategy(
+            combo_name, position_series, jz_series, metrics, _ = evaluate_single_strategy(
                 market_df=ctx["market_df"],
                 precomputed_data=ctx["precomputed_data"],
                 backtest_config=ctx["backtest_config"],
                 _SIGNAL_FUNCTIONS=ctx["signal_functions"],
                 decoded_params=single_cl_params0
             )
-            return metrics
+            return combo_name, position_series, jz_series, metrics,_
         except Exception:
             # 捕获异常并返回报错字符串
             return traceback.format_exc()
@@ -1602,7 +1763,7 @@ if 1:
         for single_cl_params0 in decoded_params:
             single_clcfg0 = {}
             for ix, part_str in enumerate(single_cl_params0.split('&')):
-                if part_str in ['long', "short"]:
+                if part_str in ['long', "short", "both"]:
                     single_clcfg0['direction'] = part_str
                     continue
                 part_name = stf_part_name[ix]
@@ -1625,7 +1786,22 @@ if 1:
             market_df_full, all_signals, start, end, _SIGNAL_FUNCTIONS
         )
 
+        all_stg_names = []
         all_metrics = []
+        all_jz = {}
+        all_pos = {}
+        for c in ['datetime', 'open', 'high', 'low', 'close', 'volume']:
+            s0 = market_df[c]
+            all_jz[c] = s0
+            all_pos[c] = s0
+
+        def get_res(res00):
+
+            combo_name, position_series, jz_series,metrics,_= res00
+            all_stg_names.append(combo_name)
+            all_metrics.append({**metrics})
+            all_jz[combo_name] = jz_series
+            all_pos[combo_name] = position_series
 
         if cpu_n <= 1:
             logger.info(f'开始单进程回测，共 {len(all_cl_params)} 个策略...')
@@ -1636,9 +1812,9 @@ if 1:
 
             for raw_strategy_key, single_cl_params0 in tqdm(all_cl_params.items(), desc="单进程回测"):
                 try:
-                    _, _, _, metrics, _ = run_single_func0(decoded_params=single_cl_params0)
-                    if metrics is not None:
-                        all_metrics.append(metrics)
+                    res00 = run_single_func0(decoded_params=single_cl_params0)
+                    get_res(res00)
+
                 except Exception:
                     logger.error(f"策略回测失败：{raw_strategy_key}\n{traceback.format_exc()}")
                     continue
@@ -1668,18 +1844,15 @@ if 1:
                 with mp.Pool(processes=cpu_n, initializer=_init_eval_worker0, initargs=(main_ctx,)) as pool:
                     results_iter = pool.imap_unordered(_eval_decoded_worker0, all_cl_params.values(), chunksize=32)
                     pbar = tqdm(results_iter, total=len(all_cl_params), desc="多进程回测")
-                    for idx, res in enumerate(pbar):
-                        # 每 100 个刷新一次进程数，减少无谓的 CPU 开销
+                    for idx, _res in enumerate(pbar):
+                        get_res(_res)
                         if idx % 1000 == 0:
                             active_workers = len([p for p in pool._pool if p.is_alive()])
                             pbar.set_postfix({"存活进程": active_workers})
 
-                        if isinstance(res, str):
-                            logger.error(f"[Worker] 策略评估失败:\n{res}")
-                            continue
 
-                        if res is not None:
-                            all_metrics.append(res)
+
+
 
             finally:
                 logger.info("清理临时数据文件...")
@@ -1691,17 +1864,19 @@ if 1:
                             pass
 
         # ==================== 3. 结果组装 ====================
+        all_jz_df = pd.DataFrame(all_jz)
+        all_pos_df = pd.DataFrame(all_pos)
         results_df = pd.DataFrame(all_metrics)
 
         if not results_df.empty:
-            print(results_df.tail())
+            print(results_df.tail(2))
             if '累计收益率%' in results_df.columns:
                 results_df = results_df.sort_values('累计收益率%', ascending=False).reset_index(drop=True)
                 logger.info(f"批量回测完成！成功回测 {len(all_metrics)} 个策略")
                 logger.info(f"最佳策略: {results_df.iloc[0]['策略名称']} (收益率: {results_df.iloc[0]['累计收益率%']:.2f}%)")
 
         # 返回空字典占位，保证外层如果还在解包这三个参数不会报错
-        return ([], {}, {}), results_df
+        return  (all_stg_names, all_pos_df, all_jz_df), all_metrics
 
 # 寻优部分
 if True:
@@ -1719,6 +1894,7 @@ if True:
     from pymoo.config import Config  # Pymoo 全局配置
     from pymoo.termination import get_termination  # 优化终止条件
     from pymoo.util.ref_dirs import get_reference_directions
+
 
     def repair_group_constraints(X, strategy_config):
         """
@@ -1789,6 +1965,7 @@ if True:
 
         return X_repair
 
+
     class ConstrainedRepair3(Repair):
         def __init__(self):
             super().__init__()
@@ -1811,7 +1988,7 @@ if True:
                 # 提取该组的基因片段
                 group_bits = X_repair[:, start_idx:end_idx]  # (n_cross, n_items)
                 # 计算每个子代当前选择的个数
-                counts = group_bits.sum(axis=1)              # (n_cross,)
+                counts = group_bits.sum(axis=1)  # (n_cross,)
                 # 需要调整的数量
                 delta = k - counts  # (n_cross, )
                 # 找出需要调整的子代-配对组合
@@ -1853,12 +2030,15 @@ if True:
 
             return X_repair
 
+
     from pymoo.core.crossover import Crossover
+
 
     class _NoOpMating:
         """【pickle修复】模块顶层的空占位类：save_final 序列化前临时替换 algorithm.mating。
         必须定义在模块顶层——函数内定义的 local class 同样不可 pickle（闭包同类问题）。"""
         pass
+
 
     class ConstrainedBinarySampling(Sampling):
         """
@@ -1894,11 +2074,12 @@ if True:
 
                 # 验证k约束
                 end_idx = start_idx + n_items
-                assert np.all(X[:, start_idx:end_idx].sum(axis=1)==k), "子代不满足k约束"
+                assert np.all(X[:, start_idx:end_idx].sum(axis=1) == k), "子代不满足k约束"
 
                 start_idx += n_items
 
             return X
+
 
     class ConstrainedCrossover(Crossover):
         """
@@ -1976,7 +2157,7 @@ if True:
                             to_swap = np.random.choice(swap_candidates, d0, replace=False)
                             bits0[to_swap] = True
                             bits1[to_swap] = False
-                        else:       # 子代 1 需要减少，子代 2 需要增加
+                        else:  # 子代 1 需要减少，子代 2 需要增加
                             swap_candidates = np.where(bits0 & (~bits1))[0]
                             if len(swap_candidates) < abs(d0):
                                 raise ValueError("请检查边界情况")
@@ -1994,11 +2175,12 @@ if True:
                 Q[:, cross_indices, start_idx:end_idx] = C[:, :, :]
 
                 # 验证k约束
-                assert np.all(Q[:, :, start_idx:end_idx].sum(axis=2)==k), "子代不满足k约束"
+                assert np.all(Q[:, :, start_idx:end_idx].sum(axis=2) == k), "子代不满足k约束"
 
                 start_idx = end_idx
 
             return Q
+
 
     class ConstrainedBitflipMutation(Mutation):
         """
@@ -2074,15 +2256,16 @@ if True:
                         pass
 
                 # 验证k约束
-                assert np.all(X_mutated[:, start_idx:end_idx].sum(axis=1)==k), "子代不满足k约束"
+                assert np.all(X_mutated[:, start_idx:end_idx].sum(axis=1) == k), "子代不满足k约束"
 
                 start_idx = end_idx
 
             return X_mutated
 
+
     class AdaptiveMutation(Callback):
-        def __init__(self,  mut_high=0.8, mut_low=0.05, decay_duration=30,
-        ):
+        def __init__(self, mut_high=0.8, mut_low=0.05, decay_duration=30,
+                     ):
             """
             自适应变异回调类
 
@@ -2112,13 +2295,12 @@ if True:
             if pop is None or len(pop) == 0:
                 return
 
-
             frac = gen % self.decay_duration
-            base_prob = self.mut_high -  ((self.mut_high - self.mut_low)*frac/self.decay_duration )
+            base_prob = self.mut_high - ((self.mut_high - self.mut_low) * frac / self.decay_duration)
             base_prob = max(base_prob, 0.005)
 
             # 基于收敛指标数量的分级脉冲机制
-            if gen %self.decay_duration == 0 :
+            if gen % self.decay_duration == 0:
                 final_prob = self.mut_high
                 logger.info(
                     f"[强脉冲触发] gen={gen} | prob↑={final_prob:.4f} | "
@@ -2136,6 +2318,7 @@ if True:
             # 更新变异概率
             algorithm.mating.mutation.prob = final_prob
 
+
     class StrategyOptimizationProblem(Problem):
         """
         多目标策略优化问题（Pymoo Problem 子类）
@@ -2151,7 +2334,7 @@ if True:
                 precomputed_data: Dict[str, Dict[str, np.ndarray]],
                 backtest_config: Dict,
                 output_dir: str,
-                save_raw_force_filter = {},
+                save_raw_force_filter={},
                 eval_pool: Optional[Pool] = None,
                 _SIGNAL_FUNCTIONS={}
         ):
@@ -2189,18 +2372,18 @@ if True:
             self.output_dir = output_dir
             self.save_path = os.path.join(self.output_dir, "raw_evaluation_cache.csv")
 
-            if os.path.exists(self.save_path) :
+            if os.path.exists(self.save_path):
                 if eval_pool is not None:
                     os.remove(self.save_path)
                     print(f"Deleted old cache file: {self.save_path}")
 
             self.evaluation_cache = {}
-            self.saved_keys = set()   # 【V310】已增量写盘的策略key（避免重复追加）
+            self.saved_keys = set()  # 【V310】已增量写盘的策略key（避免重复追加）
             self.cache_hits = 0
             self.cache_misses = 0
             self.bt_n = 0
-            self.eval_pool = eval_pool   # 【V320】单品种评估并行池（None=串行，与V310行为一致）
-            self._SIGNAL_FUNCTIONS = _SIGNAL_FUNCTIONS   # 【V320】单品种评估并行池（None=串行，与V310行为一致）
+            self.eval_pool = eval_pool  # 【V320】单品种评估并行池（None=串行，与V310行为一致）
+            self._SIGNAL_FUNCTIONS = _SIGNAL_FUNCTIONS  # 【V320】单品种评估并行池（None=串行，与V310行为一致）
 
         def _evaluate(self, X, out, *args, **kwargs):
             """
@@ -2212,8 +2395,8 @@ if True:
             c_n = 0
 
             # ---- 阶段1：主进程解码/约束计算/cache查询（轻量，不并行） ----
-            rows_of_key = {}   # strategy_key → 本代出现的所有行号
-            need_eval = []     # [(strategy_key, decoded)] 未命中cache、待评估（按首次出现去重）
+            rows_of_key = {}  # strategy_key → 本代出现的所有行号
+            need_eval = []  # [(strategy_key, decoded)] 未命中cache、待评估（按首次出现去重）
 
             for i, x in enumerate(X):
                 # 解码二进制决策向量
@@ -2246,7 +2429,7 @@ if True:
                 if self.eval_pool is not None:
                     # 并行：只传 decoded（极小对象），worker使用建池时复制的数据
                     async_results = [
-                        self.eval_pool.apply_async(_eval_decoded_worker, args=(decoded,self._SIGNAL_FUNCTIONS))
+                        self.eval_pool.apply_async(_eval_decoded_worker, args=(decoded, self._SIGNAL_FUNCTIONS))
                         for _, decoded in need_eval
                     ]
                     for (strategy_key, _), ar in zip(need_eval, async_results):
@@ -2270,12 +2453,12 @@ if True:
                     for strategy_key, decoded in need_eval:
                         try:
                             _, metrics = evaluate_single_strategy(
-                                                    market_df=self.market_df,
-                                                    decoded_params=decoded,
-                                                    precomputed_data=self.precomputed_data,
-                                                    backtest_config=self.backtest_config,
-                                                    _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
-                                                )
+                                market_df=self.market_df,
+                                decoded_params=decoded,
+                                precomputed_data=self.precomputed_data,
+                                backtest_config=self.backtest_config,
+                                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+                            )
                             metrics['n_gen'] = self.bt_n
                             self.evaluation_cache[strategy_key] = metrics
                             self.cache_misses += 1
@@ -2310,8 +2493,7 @@ if True:
             out["F"] = F
             out["G"] = G
 
-
-            self.bt_n +=1
+            self.bt_n += 1
             self.save_incremental()
 
         def _metrics_pass_filter(self, metrics: dict) -> bool:
@@ -2365,14 +2547,13 @@ if True:
                     df = df.drop_duplicates(['策略名称'])
                     if '累计收益率%' in df.keys():
                         df = df.sort_values(by='累计收益率%', ascending=1)
-                    df.to_csv(self.save_path.replace('.csv',"_filter.csv"), index=False, mode='w')
+                    df.to_csv(self.save_path.replace('.csv', "_filter.csv"), index=False, mode='w')
                     if df.empty:
                         return
 
-
-            if os.path.exists(self.save_path.replace('.csv',"_filter.csv")):
-                df = pd.read_csv(self.save_path.replace('.csv',"_filter.csv"))
-                filter_rows = {k:v for k,v in self.save_raw_force_filter.items() if k in df.keys()}
+            if os.path.exists(self.save_path.replace('.csv', "_filter.csv")):
+                df = pd.read_csv(self.save_path.replace('.csv', "_filter.csv"))
+                filter_rows = {k: v for k, v in self.save_raw_force_filter.items() if k in df.keys()}
                 # print(filter_rows)
                 # exit()
                 df['filter_func'] = df['策略名称'].apply(lambda x: x.split("&")[0])
@@ -2395,10 +2576,9 @@ if True:
                 # print(df.shape)
                 # exit()
 
-
                 df = df.sort_values(['sharpe比率'], ascending=False)
                 all_df_list = []
-                for k, v in df.groupby(["direction", 'filter_func_name','signal_func_name']):
+                for k, v in df.groupby(["direction", 'filter_func_name', 'signal_func_name']):
                     # print(k)
                     v = v.tail(2)
                     all_df_list.append(v)
@@ -2407,7 +2587,7 @@ if True:
                 print(df.shape)
 
                 logger.success(f"当前已写入 {len(df)} 行 → {self.save_path}")
-                df.to_csv(self.save_path.replace('.csv',"_filter_end.csv"), index=False, mode='w')
+                df.to_csv(self.save_path.replace('.csv', "_filter_end.csv"), index=False, mode='w')
                 return
             return
             if not self.evaluation_cache:
@@ -2428,11 +2608,12 @@ if True:
             }
         #
 
-
 # 多进程设置部分
 if True:
 
-    _EVAL_WORKER_CTX: Dict[str, Any] = {}   # 每个worker进程内的常驻数据：market_df/precomputed_data/backtest_config
+    _EVAL_WORKER_CTX: Dict[str, Any] = {}  # 每个worker进程内的常驻数据：market_df/precomputed_data/backtest_config
+
+
     def _init_eval_worker(market_df, precomputed_data, backtest_config):
         """Pool initializer：三大数据在每个worker进程内一次性复制常驻（数据只发一次）"""
         global _EVAL_WORKER_CTX
@@ -2442,7 +2623,8 @@ if True:
             "backtest_config": backtest_config,
         }
 
-    def _eval_decoded_worker(decoded,_SIGNAL_FUNCTIONS):
+
+    def _eval_decoded_worker(decoded, _SIGNAL_FUNCTIONS):
         """评估worker：读本进程常驻数据回测单个个体，返回 (strategy_key, metrics)。
         异常不上抛（返回 None），由主进程置 F=inf —— 与V310评估失败语义一致。"""
         try:
@@ -2476,10 +2658,9 @@ if True:
             population_size: int = 100,
             n_generations: int = 50,
             num_processes: int = 6,
-            m_list = []
+            m_list=[]
 
     ) -> Dict:
-
 
         _SIGNAL_FUNCTIONS = import_modules(m_list)
         CLEAR_EXIT_CACHE = _SIGNAL_FUNCTIONS.get("clear_exit_cache")
@@ -2493,11 +2674,11 @@ if True:
         market_df_full = load_market_data(code_id, start, end, market_data_paths)
 
         # 收集所有信号名称
-        all_signals = {config0["name"] : config0 for config0 in strategy_config}
+        all_signals = {config0["name"]: config0 for config0 in strategy_config}
 
         # 预计算所有信号
         logger.info("正在预计算所有信号...")
-        market_df,precomputed_data,precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals,start,end,_SIGNAL_FUNCTIONS)
+        market_df, precomputed_data, precomputed_data_full_all = precomputed_data_func(market_df_full, all_signals, start, end, _SIGNAL_FUNCTIONS)
 
         eval_pool = None
         if num_processes > 1:
@@ -2507,7 +2688,6 @@ if True:
                 initializer=_init_eval_worker,
                 initargs=(market_df, precomputed_data, backtest_config),
             )
-
 
         # 创建优化问题实例
         logger.info("正在创建优化项目...")
@@ -2523,7 +2703,6 @@ if True:
             _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
         )
 
-
         # 配置 NSGA-II
         # algorithm = NSGA2(
         #     pop_size=population_size,
@@ -2536,16 +2715,16 @@ if True:
         n_dim = len(objectives_config)
         if n_dim <= 3:
             n_partitions = 12
-            population_size = max(population_size,100)
+            population_size = max(population_size, 100)
         elif n_dim == 4:
             n_partitions = 12
-            population_size = max(population_size,460)
+            population_size = max(population_size, 460)
         elif n_dim == 5:
             n_partitions = 6
-            population_size =  max(population_size,220)
+            population_size = max(population_size, 220)
         elif n_dim >= 6 and n_dim <= 8:
             n_partitions = 3
-            population_size = max(population_size,500)
+            population_size = max(population_size, 500)
         else:
             raise ValueError('等待设置 n_partitions 和 population_size 参数')
         ref_dirs = get_reference_directions("das-dennis", n_dim=n_dim, n_partitions=n_partitions)
@@ -2559,10 +2738,9 @@ if True:
             eliminate_duplicates=False
         )
 
-
         # 运行优化
         logger.info(f"正在运行优化 (种群大小={population_size}, 迭代代数={n_generations})...")
-        if num_processes >0:
+        if num_processes > 0:
             try:
                 res = minimize(
                     problem,  # 优化问题
@@ -2591,7 +2769,6 @@ if True:
         problem.finalize_results()
 
         return
-
 
 
     def run_optimization_for_single_code(
@@ -2627,13 +2804,13 @@ if True:
             strategy_config=stg_config,
             objectives_config=objectives,
             backtest_config=backtest,
-            save_raw_force_filter_config = save_raw_force_filter_config,
+            save_raw_force_filter_config=save_raw_force_filter_config,
             market_data_paths=market_data_paths,
             output_dir=output_dir,
             population_size=population_size,
             n_generations=n_generations,
             num_processes=num_processes,
-            m_list = m_list
+            m_list=m_list
         )
 
 
@@ -2646,7 +2823,7 @@ if True:
             strategy_config: Optional[List[Dict]] = None,
             objectives_config: Optional[List[Dict]] = None,
             backtest_config: Optional[Dict] = None,
-            save_raw_force_filter_config = {},
+            save_raw_force_filter_config={},
             population_size: int = 100,
             n_generations: int = 50,
             num_processes=6,
@@ -2661,20 +2838,20 @@ if True:
                 save_raw_force_filter_config0 = save_raw_force_filter_config.get(code_id)
                 logger.info(f"正在处理品种 {code_id}...")
 
-                result = run_optimization_for_single_code(  code_id=code_id,
-                                                            start=start,
-                                                            end=end,
-                                                            output_dir=output_dir,
-                                                            market_data_paths=market_data_paths,
-                                                            strategy_config=strategy_config,
-                                                            objectives_config=objectives_config0,
-                                                            backtest_config=backtest_config,
-                                                            save_raw_force_filter_config = save_raw_force_filter_config0,
-                                                            population_size=population_size,
-                                                            n_generations=n_generations,
-                                                            num_processes=num_processes,
-                                                            m_list=m_list
-                                                            )
+                result = run_optimization_for_single_code(code_id=code_id,
+                                                          start=start,
+                                                          end=end,
+                                                          output_dir=output_dir,
+                                                          market_data_paths=market_data_paths,
+                                                          strategy_config=strategy_config,
+                                                          objectives_config=objectives_config0,
+                                                          backtest_config=backtest_config,
+                                                          save_raw_force_filter_config=save_raw_force_filter_config0,
+                                                          population_size=population_size,
+                                                          n_generations=n_generations,
+                                                          num_processes=num_processes,
+                                                          m_list=m_list
+                                                          )
                 results.append({"code_id": code_id, "status": "success", **(result or {})})
                 continue
             except Exception as e:
@@ -2684,8 +2861,6 @@ if True:
                 continue
 
         return results
-
-
 
 if __name__ == "__main__":
 
@@ -2722,10 +2897,11 @@ if __name__ == "__main__":
     sys.path.append(rf'D:\nick01\stg_multi_factor_nick\因子工程')
     r_dir = r'因子工程.测试文档.'
 
-    m_list= [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
+    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
 
     if 1:  # 原始测试
         from cal_func.filter_pool_diy_all import expand_params
+
         _SIGNAL_FUNCTIONS = import_modules(m_list)
         # exit_module = sys.modules[f"{r_dir}exit_pool"]
         EXIT_FUNC_G = _SIGNAL_FUNCTIONS.get("generate_exit_signal")
@@ -2740,32 +2916,29 @@ if __name__ == "__main__":
         }
         for code_id in MK_DATA_PATHS.keys():
             decoded_params = [
-                              "is_true_signal&1h+right_STOCHRSI_K_direct_long^30^QT^33^2.4&is_false_signal&trailing_stop_profit_plus^70^5.0^4.5&long"]
+                "is_true_signal&1h+right_STOCHRSI_K_direct_long^30^QT^33^2.4&is_false_signal&trailing_stop_profit_plus^70^5.0^4.5&long"]
 
-            backtest_res_dict,precomputed_data_full_all = run_strategy_single(
-                                                                                code_id=code_id,
-                                                                                start=datetime(2026, 1, 1),
-                                                                                end=datetime(2026, 11, 20),
-                                                                                market_data_paths=MK_DATA_PATHS,
-                                                                                decoded_params=decoded_params,
-                                                                                stg_name_list_cfg=stg_name_list_cfg,
-                                                                                backtest_config=BACKTEST_CONFIG,
-                                                                                m_list=m_list,
-                                                                            )
+            backtest_res_dict, precomputed_data_full_all = run_strategy_single(
+                code_id=code_id,
+                start=datetime(2026, 1, 1),
+                end=datetime(2026, 11, 20),
+                market_data_paths=MK_DATA_PATHS,
+                decoded_params=decoded_params,
+                stg_name_list_cfg=stg_name_list_cfg,
+                backtest_config=BACKTEST_CONFIG,
+                m_list=m_list,
+            )
             # sys.path.append(rf'D:\nick01\stg_multi_factor_nick\因子工程')
             from 因子工程.echarts_render_signal_v3 import render_strategy_group
 
             mkdata = backtest_res_dict.pop("market_data")['market_data']
 
-
-
-
-            all_stg_result = {stg_name:{
+            all_stg_result = {stg_name: {
                 "code_id": stg_result.get('metrics')["code_id"],  # GCmain
-                "frequency": stg_result.get('metrics').get("frequency","15min"),  # 15min
+                "frequency": stg_result.get('metrics').get("frequency", "15min"),  # 15min
                 "strategy_name": stg_name,  # name：A1|A2 & B1|B2 & C1 & D1 & E1
                 "market_data": mkdata,  # kline
-                "metrics": stg_result.get('metrics',{}),  # 原始指标 dict（_metrics_table 内部剔除前 3 个名称/时间字段）
+                "metrics": stg_result.get('metrics', {}),  # 原始指标 dict（_metrics_table 内部剔除前 3 个名称/时间字段）
                 "signal_series": stg_result.get('position'),  # 持仓信号序列（1=多, -1=空, 0=空仓pos.shift(-1)
                 "jz_series": stg_result.get('jz'),  # 累计净值序列
                 "entry_filter": {f0: precomputed_data_full_all["EntryFilters"].get(f0, {}) for f0 in stg_name.split('&')[0].split("|")},  # {A1:{yz1:arr,yz2:arr},A2:{} }
@@ -2777,8 +2950,7 @@ if __name__ == "__main__":
             print('绘制 回测结果')
             render_strategy_group(all_stg_result, "newtest", output_dir='D:/nick01/stg_multi_factor_nick/回测结果-test')
 
-
-            if 0*1:
+            if 0 * 1:
                 matplotlib.use('tkAgg')  # 注意：matplotlib.use(...) 必须在引入 plt 之前执行，否则可能无法生效。
                 fig, axs = plt.subplots(2, 1, figsize=(14, 7), sharex=True)
                 try:
@@ -2806,10 +2978,10 @@ if __name__ == "__main__":
                     print(f"Error plotting close price: {e}")
                     continue
 
-    if 1*0:  # 原始测试
+    if 1 * 0:  # 原始测试
 
+        from cal_func.filter_pool_diy_new import expand_params, multi_filter_dict_long
 
-        from cal_func.filter_pool_diy_new import expand_params,multi_filter_dict_long
         _SIGNAL_FUNCTIONS = import_modules(m_list)
 
         EXIT_FUNC_G = _SIGNAL_FUNCTIONS.get("generate_exit_signal")
@@ -2836,20 +3008,20 @@ if __name__ == "__main__":
                     long_filter_list.append(yinzi_filter)
             # print(decoded_params)
             # exit()
-            decoded_params = [f"2h+mom_rvi_k_higher_threshold^{i}^{j}^SMA^0&right_SMI_K_direct_long^{i}^KC^{j}^1.6&is_false_signal&trailing_stop^100^4.0&long" for i in range(10,200,5) for j in range(10,200,10)
+            decoded_params = [f"2h+mom_rvi_k_higher_threshold^{i}^{j}^SMA^0&right_SMI_K_direct_long^{i}^KC^{j}^1.6&is_false_signal&trailing_stop^100^4.0&long" for i in range(10, 200, 5) for j in
+                              range(10, 200, 10)
                               ]
-            results_df, all_metrics  = run_batch_single_stg(code_id=code_id,
-                                                            start=datetime(2026, 1, 1),
-                                                            end=datetime(2026, 9, 30),
-                                                            market_data_paths=MK_DATA_PATHS,
-                                                            decoded_params=decoded_params,
-                                                            stg_name_list_cfg =stg_name_list_cfg,
-                                                            backtest_config=BACKTEST_CONFIG,
-                                                            m_list=m_list,
-                                                            cpu_n=10)
+            results_df, all_metrics = run_batch_single_stg(code_id=code_id,
+                                                           start=datetime(2026, 1, 1),
+                                                           end=datetime(2026, 9, 30),
+                                                           market_data_paths=MK_DATA_PATHS,
+                                                           decoded_params=decoded_params,
+                                                           stg_name_list_cfg=stg_name_list_cfg,
+                                                           backtest_config=BACKTEST_CONFIG,
+                                                           m_list=m_list,
+                                                           cpu_n=10)
 
             resdf = pd.DataFrame(all_metrics)
-
 
             # 1. 统一变量名并过滤基础条件
             resdf0 = resdf[(resdf['累计收益率%'] > 15.5) & (resdf['交易胜率%'] > 40)].copy()
@@ -2879,17 +3051,17 @@ if __name__ == "__main__":
                 decoded_params = df_res00['策略名称'].tolist()
 
                 (combo_name, market_df0, market_jz), metrics = run_strategy_single(
-                                                                                    code_id=code_id,
-                                                                                    start=datetime(2026, 1, 1),
-                                                                                    end=datetime(2026, 9, 30),
-                                                                                    market_data_paths=MK_DATA_PATHS,
-                                                                                    decoded_params=decoded_params,
-                                                                                    stg_name_list_cfg =stg_name_list_cfg,
-                                                                                    backtest_config=BACKTEST_CONFIG,
-                                                                                    m_list=m_list,
-                                                                                )
+                    code_id=code_id,
+                    start=datetime(2026, 1, 1),
+                    end=datetime(2026, 9, 30),
+                    market_data_paths=MK_DATA_PATHS,
+                    decoded_params=decoded_params,
+                    stg_name_list_cfg=stg_name_list_cfg,
+                    backtest_config=BACKTEST_CONFIG,
+                    m_list=m_list,
+                )
                 matplotlib.use('tkAgg')  # 注意：matplotlib.use(...) 必须在引入 plt 之前执行，否则可能无法生效。
-                fig,axs  = plt.subplots(2,1,figsize=(14, 7),sharex=True)
+                fig, axs = plt.subplots(2, 1, figsize=(14, 7), sharex=True)
                 try:
                     axs[0].plot(market_df0['close'] / market_df0['close'].iloc[0], 'b')
                     jzs = []
@@ -2907,9 +3079,9 @@ if __name__ == "__main__":
                         jzs.append(rf"jz_{clname}")
                         market_df0[rf"jz_{clname}"] = cum_curve
                         axs[0].plot(cum_curve)
-                    axs[0].plot(market_df0[jzs].mean(axis=1) , 'r')
+                    axs[0].plot(market_df0[jzs].mean(axis=1), 'r')
 
-                    axs[1].plot(market_df0[combo_name].mean(axis=1) , 'r')
+                    axs[1].plot(market_df0[combo_name].mean(axis=1), 'r')
                     plt.show()
                 except Exception as e:
                     print(f"Error plotting close price: {e}")

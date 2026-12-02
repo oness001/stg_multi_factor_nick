@@ -1,0 +1,36 @@
+[project]
+name = "stg-multi-factor-nick"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    # Web 控制台
+    "flask>=3.0",
+    # 数据处理 / 科学计算
+    "numpy==2.4.6",
+    "pandas==2.2.3",
+    "scipy==1.15.3",
+    "matplotlib==3.10.3",
+    "numba==0.67.0",
+    "scikit-learn==1.7.2",
+    "TA-Lib==0.7.1",
+    # 优化 / 回测
+    "pymoo==0.6.1.6",
+    # 序列化 / IO
+    "simplejson==3.20.1",
+    "orjson==3.11.1",
+    # 日志 / 进度
+    "loguru==0.7.3",
+    "tqdm==4.67.2",
+    # 中间件
+    "redis==6.0.0",
+    # 可视化
+    "pyecharts==2.1.0",
+    # 券商 / 交易接口
+    "tigeropen==3.9.1",
+    # 浏览器自动化
+    "selenium>=4.48.0",
+    "webdriver-manager>=4.1.2",
+    # 其他项目内脚本依赖
+    "Cython>=3.0",
+    "brisk==0.1",
+]

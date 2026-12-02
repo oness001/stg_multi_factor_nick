@@ -1359,6 +1359,198 @@ if True:
 
         return combo_name, position_series
 
+    def generate_position_series4(market_df, entry_filter_combined, entry_signal_combined, exit_signal_combined, exit_trail_signal_combined, entry_filter_vote_size, direction=1, _SIGNAL_FUNCTIONS={}):
+        """
+        从过滤器和信号生成持仓序列（纯函数）
+
+        Args:
+            market_df: 市场数据 DataFrame
+            entry_filter_combined: 入场过滤器组合列表
+            entry_signal_combined: 入场信号组合列表
+            exit_signal_combined: 出场信号组合列表
+            entry_filter_vote_size: 每个过滤器组需要的投票数
+            ignore_new_entry: 持仓时是否忽略新的入场条件
+            direction_long: 交易方向（True=做多，False=做空）
+        Returns:
+            Tuple[str, pd.Series]: (策略名称, 持仓序列)
+        """
+        if direction in [True, 1, "long"]:
+            direction = 1
+        elif direction in [False, 0, -1, "short"]:
+            direction = -1
+        else:
+            raise ValueError("direction must be 1 or 0 or -1")
+
+        # 第一步：构建入场过滤条件
+        entry_filter_names = []
+        entry_filter_sum = []
+        f_names, f_arrays = zip(*entry_filter_combined)
+        entry_filter_names.append("|".join(f_names))
+        entry_filter_sum.append(np.sum(f_arrays, axis=0) >= entry_filter_vote_size[0])
+        entry_filter = np.all(entry_filter_sum, axis=0)  # t\f
+
+        # 第二步：构建入场信号条件
+        entry_signal_names = []
+        entry_signal_sum = []
+        e_names, e_arrays = zip(*entry_signal_combined)
+        entry_signal_names.append("|".join(e_names))
+        entry_signal_sum.append(np.any(e_arrays, axis=0))
+
+        entry_signal = np.any(entry_signal_sum, axis=0)
+
+        # 第三步：整合入场条件（过滤 AND 信号）
+        entry_signal = entry_filter & entry_signal
+
+        # 第四步：构建出场点位
+        if exit_signal_combined:
+            exit_name0, x_array = zip(*exit_signal_combined)
+            exit_signal_array = list(x_array)
+        else:
+            exit_name0 = []
+            exit_signal_array = []
+
+        exit_signal_names = ["|".join(list(exit_name0))]
+        # 转换为 numpy 数组
+        exit_signal_array = np.any(exit_signal_array, axis=0).astype(np.bool_) if exit_signal_array else np.zeros(len(market_df), dtype=np.bool_)
+        exit_signal_sum = [exit_signal_array]
+        exit_dict = {}
+        for exit_trail0 in exit_trail_signal_combined:
+            func_name, *func_params = parse_strategy_to_func_params(exit_trail0)
+
+            func = _SIGNAL_FUNCTIONS.get(func_name)  # 自动查找
+
+            params = parse_params_to_types(func_params)
+            market_df['entry_signal'] = entry_signal.astype(int) if direction > 0 else (entry_signal.astype(int) * -1)
+            market_df['exit_signal'] = exit_signal_array.astype(int) * -1 if direction > 0 else (exit_signal_array.astype(int))
+            exit_res = func(market_df, *params)
+            if isinstance(exit_res, Dict):
+                exit_signal = exit_res.get('price^signal_bool')
+                exit_signal_sum.append(exit_signal)
+
+            else:
+                exit_signal = exit_res
+                if len(exit_signal) > 0:
+                    exit_signal_sum.append(exit_signal)
+                exit_res = {'price^signal_bool': exit_res}
+
+            exit_dict.update({exit_trail0: exit_res})
+
+        exit_signal = np.any(exit_signal_sum, axis=0)
+        # 第六步：生成组合名称和持仓序列
+        combo_name = f"{'|'.join(entry_filter_names)}&{'|'.join(entry_signal_names)}&{'|'.join(exit_signal_names)}&{'|'.join(list(exit_trail_signal_combined))}"
+        direction_name = 'long' if direction > 0 else 'short'
+        combo_name += rf"&{direction_name}"
+
+        entry_signal = pd.Series(entry_signal, index=market_df.index, dtype=bool)
+        exit_signal = pd.Series(exit_signal, index=market_df.index, dtype=bool)
+        position_series = pd.Series(np.nan, index=market_df.index, dtype=int)
+
+        position_series.loc[entry_signal] = 1 if direction > 0 else -1
+        position_series.loc[exit_signal] = 0
+        position_series.ffill(inplace=True)
+
+        return combo_name, position_series
+
+
+    def evaluate_single_strategy(
+            market_df: pd.DataFrame,
+            precomputed_data: Dict[str, Dict[str, np.ndarray]],
+            backtest_config: Dict,
+            _SIGNAL_FUNCTIONS: Dict[str, Any],
+            decoded_params: Dict[str, List[str]],
+    ) -> Tuple[Tuple[str, pd.DataFrame], Dict[str, float]]:
+        """
+        评估单个策略（使用 jz.py 的 basic_metrics）
+        Args:
+            market_df: 市场数据 DataFrame
+            decoded_params: 解码后的策略参数字典
+            precomputed_data: 预计算的信号数据字典
+            backtest_config: 回测配置字典
+            jz_mode: 净值计算模式 ('f'=复利, 'd'=单利)
+        Returns:
+            Tuple[Tuple[str, pd.DataFrame], Dict[str, float]]: ((策略名称, 市场数据), 指标字典)
+        """
+        direction = decoded_params.get('direction')
+        market_df = market_df.copy()
+
+        if direction in ["long", "short"]:
+            direction_name = 'long' if direction == 'long' else 'short'
+
+            combo_name, position_series = generate_position_series3(
+                market_df=market_df,
+                precomputed_data=precomputed_data,
+                decoded_params=decoded_params,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=direction,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            position_series = position_series.values
+            if combo_name.split('&')[-1] not in ['long', 'short']:
+                combo_name += f'&{direction_name}'
+
+        elif direction == "both":
+            direction_name = 'both'
+
+            # 构建入场过滤器组合
+            entry_filter_combined = [(name, np.array(precomputed_data["EntryFilters"][name], dtype=np.bool_)) for name in decoded_params.get("EntryFilters", [])]
+            # 构建入场信号组合
+            entry_signal_combined = [(name, np.array(precomputed_data["EntrySignals"][name], dtype=np.bool_)) for name in decoded_params.get("EntrySignals", [])]
+            # 构建出场信号组合
+            exit_signal_combined = [(name, np.array(precomputed_data["ExitSignals"][name], dtype=np.bool_)) for name in decoded_params.get("ExitSignals", []) if 'trail' not in name]
+            exit_trail_signal_combined = [name for name in decoded_params.get("trail_ExitSignals", [])]
+
+            combo_name, position_series_long = generate_position_series4(
+                market_df,
+                entry_filter_combined,
+                entry_signal_combined,
+                exit_signal_combined,
+                exit_trail_signal_combined,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=1,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            entry_filter_combined = [(name, np.where(pos_arr, False, True)) for name, pos_arr in entry_filter_combined]
+
+            _, position_series_short = generate_position_series4(
+                market_df,
+                entry_filter_combined,
+                exit_signal_combined,
+                entry_signal_combined,
+                exit_trail_signal_combined,
+                entry_filter_vote_size=[len(decoded_params["EntryFilters"])],
+                direction=-1,
+                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+            )
+            position_series = np.sum([position_series_long.values, position_series_short.values], axis=0)
+            combo_name = combo_name.replace("&long","&both").replace("&short","&both")
+
+        jz_series, metrics = compute_backtest_metrics_with_jz(
+            market_df=market_df,
+            position_series=position_series,
+            combo_name=combo_name,
+            transaction_cost=backtest_config["transaction_cost"],
+            rf=backtest_config.get("rf", 0.00),
+            jz_mode=backtest_config["jz_mode"],
+            resample_rule=backtest_config.get("resample_rule", ""),
+        )
+        market_df['jz'] = jz_series
+        # import matplotlib
+        # import matplotlib.pyplot as plt
+        #
+        # matplotlib.use('tkAgg')
+        # matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 中文字体
+        # matplotlib.rcParams['axes.unicode_minus'] = False  # 负号显示
+        #
+        # plt.subplot(211)
+        # plt.plot(market_df['jz'])
+        # plt.subplot(212)
+        # plt.plot(position_series_long)
+        # plt.plot(position_series_short)
+        #
+        # plt.show()
+
+        return (combo_name, position_series, jz_series), metrics
+
 
     def evaluate_single_strategy(
             market_df: pd.DataFrame,
@@ -1698,7 +1890,7 @@ if True:
         for single_cl_params0 in decoded_params:
             single_clcfg0 = {}
             for ix ,part_str in enumerate(single_cl_params0.split('&')):
-                if part_str in ['long',"short"]:
+                if part_str in ['long',"short","both"]:
                     continue
                 part_name = stf_part_name[ix]
                 func_list = [i for i in part_str.split('|')]

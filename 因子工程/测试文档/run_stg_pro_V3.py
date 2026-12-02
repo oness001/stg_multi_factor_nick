@@ -62,9 +62,10 @@ MARKET_DATA_PATHS = {
 def signal_con(df0):
     con = (df0['累计收益率%'] >= 5) & (df0['最大回撤%'] <= 11) & (df0['calmar比率'] >= 1)
     df000 = df0[con]
+
     all_df_list = []
     Nss = 40
-    for dr in ['long', 'short']:
+    for dr in ['long', 'short',"both"]:
         df000 = df000[df000['direction'] != 'direction']
         df0 = df000[df000['direction'] == dr]
         df0 = df0.drop_duplicates(subset=['累计收益率%'], keep='last')
@@ -135,10 +136,10 @@ def run_single_stg_comb(code_id, signal_in_path, filer_path, BACKTEST_CONFIG, MP
     df_ft = pd.read_csv(filer_path)
     df_stg = pd.read_csv(signal_in_path)
 
+
     signal_list = signal_con(df_stg)
     ft_list = filter_con(df_ft,is_nor)
-    print(signal_list)
-    print(ft_list)
+
     stg_name_list_cfg = {"EntryFilters": {"select_count": 1, 'combination': 'and', 'items': []},
                          'EntrySignals': {"select_count": 1, 'combination': 'or', 'items': []},
                          'ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
@@ -156,6 +157,8 @@ def run_single_stg_comb(code_id, signal_in_path, filer_path, BACKTEST_CONFIG, MP
             if ("short" in f and stg0.endswith("short")) :
                 stg_list.append(f"{f}&{stg0}")
             if ("long" in f and stg0.endswith("long")) :
+                stg_list.append(f"{f}&{stg0}")
+            if stg0.endswith("both") :
                 stg_list.append(f"{f}&{stg0}")
 
 
@@ -200,9 +203,9 @@ if __name__ == "__main__":
         "resample_rule": "1MS",
     }
 
-    MP_NUM_WORKERS = 10
+    MP_NUM_WORKERS = 8
     NS = 15
-    stg_path_dir = rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min"
+    stg_path_dir = rf"C:\Users\T14p\PycharmProjects\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min"
     label_id = '20260501_20260830_4_1'
     label_id = '20260701_20261125_4_1'
     is_nor = "_nor"
@@ -212,7 +215,7 @@ if __name__ == "__main__":
         for is_nor in ["_nor", "_inverse"]:
             for code_id in code_ids:
                 signal_in_path = rf"{stg_path_dir}\entries_results\{code_id}_15min_entries_{label_id}_全量滚动窗口筛选结果.csv"
-                filter_in_path = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-11month-NEW\15min\filters_con_pool\{code_id}_{label_id}_res_metrics_filter.csv"
+                filter_in_path = rf"C:\Users\T14p\Desktop\策略dir\筛选模块-channel-V3-11month-NEW\15min\filters_con_pool\{code_id}_{label_id}_res_metrics_filter.csv"
                 save_path = rf"{stg_path_dir}\stg_results{is_nor}"
                 save_describe_path = rf"{stg_path_dir}\results_describe{is_nor}"
                 save_pool_path = rf"{stg_path_dir}\stg_results_new_pool{is_nor}"

@@ -16,6 +16,8 @@ matplotlib.rcParams['axes.unicode_minus'] = False
 import matplotlib.pyplot as plt
 
 from 优化回测_V330_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
+# from 优化回测_V500_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
+
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -1858,7 +1860,7 @@ if __name__ == "__main__":
     # print(df)
     # exit()
 
-    code_ids = ["CLmain","SImain","GCmain",   "HGmain", "NQmain",
+    code_ids = ["GCmain", "CLmain","SImain","GCmain",   "HGmain", "NQmain",
                 "ZLmain", "ZWmain", "ZSmain", "ZMmain",  # "ZCmain","ESmain",
                 ][:4]
 
@@ -1938,42 +1940,43 @@ if __name__ == "__main__":
             },
 
         }
+        b_dir = rf'C:\Users\T14p\Desktop\策略dir'
+
+        # config = {**config, **{
+        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\二次组合策略结果", }}
+        # run_main(config)
 
         config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+            "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
                             ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\二次组合策略结果", }}
+            "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\二次组合策略结果", }}
         run_main(config)
 
-        config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
-                            ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\二次组合策略结果", }}
-        run_main(config)
-
-        config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
-                            ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\二次组合策略结果", }}
-        run_main(config)
-
-        config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
-                            ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\二次组合策略结果", }}
-        run_main(config)
-
-        config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
-                            ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\二次组合策略结果", }}
-        run_main(config)
-
-        config = {**config, **{
-            "look_in_dir": [fr"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
-                            ],
-            "output_dir": rf"D:\nick01\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\二次组合策略结果", }}
-        run_main(config)
+        # config = {**config, **{
+        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_inverse\二次组合策略结果", }}
+        # run_main(config)
+        #
+        # config = {**config, **{
+        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit_pro\15min\stg_results_nor\二次组合策略结果", }}
+        # run_main(config)
+        #
+        # config = {**config, **{
+        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_inverse\二次组合策略结果", }}
+        # run_main(config)
+        #
+        # config = {**config, **{
+        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\CLmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit_plus\15min\stg_results_nor\二次组合策略结果", }}
+        # run_main(config)
 
 
 

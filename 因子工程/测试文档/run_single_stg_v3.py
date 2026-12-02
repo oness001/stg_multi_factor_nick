@@ -203,8 +203,8 @@ if __name__ == "__main__":
         os.makedirs(save_pool_path, exist_ok=True)
         for code_id in code_ids:
             all_filter_list = []
-            signal_in_path = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-trailing_stop_profit_plus\15min\entries_results\GCmain_15min_entries_20260501_20260830_4_1_全量滚动窗口筛选结果.csv"
-            filter_in_path = rf"D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V3-10month-filter-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv"
+            signal_in_path = rf"C:\Users\T14p\PycharmProjects\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\entries_results\GCmain_15min_entries_20260701_20261125_4_1_全量滚动窗口筛选结果.csv"
+            filter_in_path = rf"C:\Users\T14p\Desktop\策略dir\筛选模块-channel-V3-11month-NEW\15min\filters_con_pool\GCmain_20260701_20261125_4_1_res_metrics_filter.csv"
             stg_save_path = rf"{save_path}\{code_id}_res_metrics.csv"
             end_f_stg_save_path = rf'{save_pool_path}\{code_id}_res_metrics_filter.csv'
 
