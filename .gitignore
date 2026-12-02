@@ -18,7 +18,8 @@ dist/
 venv/
 .venv/
 env/
-
+run_data_result/
+.run_data_result/
 # IDE
 .idea/
 .vscode/
@@ -26,6 +27,7 @@ env/
 *.swo
 
 # Data files
+
 *.csv
 *.json
 *.7z

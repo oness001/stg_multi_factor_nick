@@ -1,0 +1,61 @@
+# 基础配置项目
+base_cfgs:
+  name: "003"
+  per_sleep_ms: 200
+  per_run_min_set : 15
+  tq_second : 4
+  test_mode: 1
+  kline_source: 'ib' #'test'
+  tj_start_time: "2026-04-01 00:00:00"
+
+  feishu_url  : "https://open.larksuite.com/open-apis/bot/v2/hook/f89037a0-f044-44a4-be83-a3e27c0f8380"
+  feishu_url_err  : "https://open.larksuite.com/open-apis/bot/v2/hook/f89037a0-f044-44a4-be83-a3e27c0f8380"
+
+
+  cl_cfg_path : "实盘参数_group_results.csv"
+  cl_opt_cfg_path : "second_stgcfg_params.csv"
+
+#redis-channel-数据同步
+  broker_id_name: "IB003"
+  cl_signal_order_name: "IB003"
+
+  channel_signal_name: "IB003_cta_signal_channel"
+
+  channel_tick_name: "IB003+ib_tick_dict"
+  cta_log_queue: "IB003_cta_server_real"              #策略服务日志队列
+  cta_error_log_queue: "IB003_cta_server_error_real"  #策略服务错误日志队列
+  cta_aim_position_name: "IB003_cta_aim_position"
+  cta_signal_name: "IB003_cta_signal"
+  cl_control_cfg_name: "IB003_cl_control_cfg"
+
+#数据端redis配置
+data_rds_cfg:
+#  host: "127.0.0.1" # "127.0.0.1" #
+  host: "47.83.140.255" # "127.0.0.1" #
+  port: 6379
+  password: "e7LpFUoMwBzjfPBvJW"
+  decode_responses: 1
+
+#风控数据redis服务
+risk_data_rds_cfg:
+#  host: "172.16.160.115"   # 8.218.222.84 的内网ip
+  host: "8.218.222.84"   # 8.218.222.84 的内网ip
+  port: 6379
+  password: "e7LpFUoMwBzjfPBvJW"
+  decode_responses: 1
+
+#日志配置
+log_cfg:
+  level: INFO  # 日志级别：DEBUG/INFO/WARNING/ERROR
+  sink: log
+  rotation : "10 MB"
+  colorize : True
+  enqueue : True
+
+#交易配置项目
+trade_symbol_cfg:
+#  CLmain: {'is_run':1 ,'tiger_symbol_mapping':'CLmain','ib_symbol_mapping':'CL2701','trade_symbol_mapping':'CL2701-NYM','pos_change_map':1,'price_ratio_mapping':1 ,'kline': ['15min',"30min"] , 'tick': 1,'timecheck_in':['06:02:00-06:58:00']}
+  HGmain: {'is_run':1 ,'tiger_symbol_mapping':'HGmain','ib_symbol_mapping':'HG2703','trade_symbol_mapping':'HG2703-CME',
+           'pos_change_map':1,'price_ratio_mapping':1 ,'kline': ['15min','30min',"1h","2h"] , 'tick': 1,'timecheck_in':['06:02:00-06:58:00']}
+#
+#
