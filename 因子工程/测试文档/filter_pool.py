@@ -2216,7 +2216,6 @@ if True:
                 true_cond = chop_pct_rank >= threshold
             return {"price^signal_bool": true_cond, "signal1^choppiness": chop, "signal1^chop_pct_rank": chop_pct_rank, "signal1^threshold": threshold}
 
-
 # 成交量过滤池(vol)
 if True:
 
@@ -2485,8 +2484,16 @@ if True:
             return {"price^signal_bool": true_cond, "signal1^roc": roc, "signal1^roc_ma": roc_ma}
 
     if True:
-        
+        # 无界相对振荡
+        MOM_short_dict['MOM_max_short'] = {'N1': ["linspace", [20, 201, 10]], 'N2': ["linspace", [2, 21, 2]]}
+        demo_new_MOM_short['MOM_max_short'] = {'N1': [30, 50, 80, 120, 160]}
+        def MOM_max_short(market_df: pd.DataFrame, N1: int, N2: int) -> dict:
+            close = market_df['close'].values
+            sma = talib.MIN(close, timeperiod=N1)
+            sma = shift_numpy(sma, N2)
 
+            true_cond = close - sma
+            return {"price^signal_bool": true_cond < 0, "signal1^price_gt_sma": true_cond}
         # 无界相对振荡
         MOM_short_dict['MOM_min_short'] = {'N1': ["linspace", [20, 201, 10]],'N2': ["linspace", [2, 21, 2]]}
         demo_new_MOM_short['MOM_min_short'] = {'N1': [30,50,80,120,160]}

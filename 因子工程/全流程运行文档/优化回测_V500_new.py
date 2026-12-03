@@ -85,11 +85,11 @@ if True:
         print(f"{market_path}")
 
         market_df = pd.read_csv(market_path)
-        market_df["datetime"] = pd.to_datetime(market_df["candle_begin_time"]).dt.tz_localize(None)
+        market_df["datetime"] = pd.to_datetime(market_df["candle_begin_time"],utc=True)
         market_df = market_df[["datetime", "open", "high", "low", "close", "volume"]].copy()
 
-        buffer_start = start - pd.Timedelta(days=HISTORICAL_BUFFER_DAYS)
-        market_df = market_df[(market_df["datetime"] >= buffer_start) & (market_df["datetime"] <= end)].reset_index(
+        buffer_start = pd.to_datetime(start,utc=True) - pd.Timedelta(days=HISTORICAL_BUFFER_DAYS)
+        market_df = market_df[(market_df["datetime"] >= buffer_start) & (market_df["datetime"] <= pd.to_datetime(end,utc=True))].reset_index(
             drop=True)
 
         return market_df
@@ -909,10 +909,7 @@ if True:
     ) -> Tuple[np.ndarray, Dict[str, Any]]:
 
         metrics_dict = {
-            "策略名称": strategy_name,
-            "开始时间": pd.to_datetime(int(time.time()), unit='s').strftime("%Y-%m-%d %H:%M:%S"),
-            "结束时间": pd.to_datetime(int(time.time()), unit='s').strftime("%Y-%m-%d %H:%M:%S"),
-            "总收益率%": float(round(0 * 100, 3)),
+            "累计收益率%": float(round(0 * 100, 3)),
             "年化收益率%": float(round(0 * 100, 3)),
             "最大回撤%": float(round(0 * 100, 3)),
             "最大回撤持续天数": float(round(0, 3)),
@@ -1162,8 +1159,8 @@ if True:
             metrics = {
                 **{
                     "策略名称": strategy_name,
-                            "开始时间": pd.to_datetime(datetime_arr[0], unit='s').strftime("%Y-%m-%d %H:%M:%S"),
-                            "结束时间": pd.to_datetime(datetime_arr[-1], unit='s').strftime("%Y-%m-%d %H:%M:%S"),
+                    "开始时间": pd.to_datetime(datetime_arr[0], unit='s').strftime("%Y-%m-%d %H:%M:%S"),
+                    "结束时间": pd.to_datetime(datetime_arr[-1], unit='s').strftime("%Y-%m-%d %H:%M:%S"),
                 },
                 **metrics_dict,
             }
@@ -1202,20 +1199,22 @@ if True:
         mkdf = market_df.copy()
         mkdf["pos"] = position_series
         mkdf = mkdf[["datetime", "open", "high", "low", "close", "volume", "pos"]].copy()
+        mkdf["datetime"] = mkdf["datetime"].dt.tz_localize(None)
         mkdf["pos"] = mkdf["pos"].shift(1).fillna(0)
-
-        cum_curve, all_metrics = basic_metricsv3(
-                positions=mkdf["pos"].to_numpy(),
-                close=mkdf["close"].to_numpy(),
-                open=mkdf["open"].to_numpy(),
-                datetime_arr=mkdf["datetime"].to_numpy(),
-                strategy_name=combo_name,
-                fees=transaction_cost,
-                rf=rf,
-                jz_mode=jz_mode,
-                time_start=None
-            )
-
+        try:
+            cum_curve, all_metrics = basic_metricsv3(
+                    positions=mkdf["pos"].to_numpy(),
+                    close=mkdf["close"].to_numpy(),
+                    open=mkdf["open"].to_numpy(),
+                    datetime_arr=mkdf["datetime"].to_numpy(),
+                    strategy_name=combo_name,
+                    fees=transaction_cost,
+                    rf=rf,
+                    jz_mode=jz_mode,
+                    time_start=None
+                )
+        except:
+            logger.error(f"{traceback.print_exc()}")
         logger.debug(rf'{all_metrics}')
         # 计算子时段指标（如果需要）
         if resample_rule:
@@ -1448,9 +1447,7 @@ if True:
             position_series = position_series.values
 
         elif direction == "both":
-            direction_name = 'both'
             stg_decoded0['direction'] = "both"
-
             # 构建入场过滤器组合
             entry_filter_combined = [(name, np.array(precomputed_data["EntryFilters"][name], dtype=np.bool_)) for name in stg_decoded0.get("EntryFilters", [])]
             # 构建入场信号组合
@@ -1471,25 +1468,30 @@ if True:
                 direction=1,
                 _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
             )
-            entry_filter_combined = [(name, np.where(pos_arr, False, True)) for name, pos_arr in entry_filter_combined]
+            if combo_name.split("&")[1] =="is_true_signal" or combo_name.split("&")[2]  =="is_false_signal":
+                _pos = position_series_long.values
+                position_series = np.where( _pos== 0,-1,_pos )
 
-            position_series_short, exit_res_dict = generate_position_series4(
-                market_df,
-                entry_filter_combined,
-                exit_signal_combined,
-                entry_signal_combined,
-                exit_trail_signal_combined,
-                entry_filter_vote_size=[len(stg_decoded0["EntryFilters"])],
-                direction=-1,
-                _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
-            )
-            position_series = np.sum([position_series_long.values, position_series_short.values], axis=0)
+            else:
+
+                entry_filter_combined = [(name, np.where(pos_arr, False, True)) for name, pos_arr in entry_filter_combined]
+                position_series_short, exit_res_dict = generate_position_series4(
+                    market_df,
+                    entry_filter_combined,
+                    exit_signal_combined,
+                    entry_signal_combined,
+                    exit_trail_signal_combined,
+                    entry_filter_vote_size=[len(stg_decoded0["EntryFilters"])],
+                    direction=-1,
+                    _SIGNAL_FUNCTIONS=_SIGNAL_FUNCTIONS
+                )
+                position_series = np.sum([position_series_long.values, position_series_short.values], axis=0)
 
         jz_series, metrics = compute_backtest_metrics_with_jz(
             market_df=market_df,
             position_series=position_series,
             combo_name=combo_name,
-            transaction_cost=backtest_config["transaction_cost"],
+            transaction_cost=backtest_config.get("transaction_cost",0.0005),
             rf=backtest_config.get("rf", 0.00),
             jz_mode=backtest_config["jz_mode"],
             resample_rule=backtest_config.get("resample_rule", ""),
@@ -1621,6 +1623,7 @@ if True:
                         stg_decoded0=single_cl_params0
                     )
             return combo_name, position_series, jz_series, metrics, _
+
         except Exception:
             # 捕获异常并返回报错字符串
             return traceback.format_exc()
@@ -1642,16 +1645,21 @@ if True:
         start = backtest_config.get("start")
         end = backtest_config.get("end")
         base_time_inv = backtest_config.get("base_time_inv","15min")
+        his_buff_days = backtest_config.get("his_buff_days",30)
 
         if start is None:
             start = pd.to_datetime(time.time(), unit='s', utc=True) - pd.Timedelta(days=100)
+        else:
+            start = pd.to_datetime(start,utc=True)
         if end is None:
             end = pd.to_datetime(time.time(), unit='s', utc=True)
+        else:
+            end = pd.to_datetime(end,utc=True)
 
         logger.info(f"正在初始化评估函数...{m_list}")
 
         logger.info("正在加载市场数据...")
-        market_df_full = load_market_data(code_id, start, end, market_data_paths)
+        market_df_full = load_market_data(code_id, start, end, market_data_paths,HISTORICAL_BUFFER_DAYS=his_buff_days)
 
         all_stg_decode_params_map, stg_name_list_cfg = stg_namelist_to_stg_decode_list_for_pre_cal(all_stg_str_name_list)
 
