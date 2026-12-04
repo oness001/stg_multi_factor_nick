@@ -1085,6 +1085,7 @@ if True:
 
     def is_true_signal(market_df: pd.DataFrame) -> dict:
         result = np.array([True] * len(market_df))
+
         return {"price^signal_bool": result}
 
 
