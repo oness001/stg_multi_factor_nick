@@ -546,50 +546,29 @@ if __name__ == "__main__":
         # },
     }
 
-    test_signals0 = {
-        "both": {
-            # **MOM_long_dict,
-            # **MOM_right_direct_long,
-            # **MOM_left_direct_long,
-        },
-        # "long": {
-        #     # **MOM_long_dict,
-        #     # **MOM_right_direct_long,
-        #     # **MOM_left_direct_long,
-        #     # **{k:v for k,v in MOM_right_direct_long.items() if "_SMI_K" in k},
-        #     # **{k:v for k,v in MOM_left_direct_long.items() if "_SMI_K" in k}
-        #
-        # },
-        # "short": {
-        #     # **MOM_short_dict,
-        #     # **MOM_right_direct_short,
-        #     # **MOM_left_direct_short,
-        #     # **{k: v for k, v in MOM_right_direct_short.items() if "_SMI_K" in k},
-        #     # **{k: v for k, v in MOM_left_direct_short.items() if "_SMI_K" in k}
-        #
-        # },
-    }
-    code_ids = ["BTCmain","ETHmain","DOGEmain","GCmain","CLmain", "SImain",  "HGmain", "NQmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain"][:3]#"ESmain",
-    time_range = ("2026-7-01", "2026-11-25")
+
+    code_ids = [
+        # "ETHmain","DOGEmain",
+        "BTCmain", "GCmain","CLmain", "SImain",  "HGmain",
+        "NQmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain"][1:2]#"ESmain",
+    time_range = ("2026-8-01", "2026-11-25")
 
     WINDOWS_LABEL = f"{pd.to_datetime(time_range[0],utc =True):%Y%m%d}_{pd.to_datetime(time_range[1],utc =True):%Y%m%d}"
     sys.path.append(rf'D:\stg_multi_factor_nick\因子工程')
     r_dir = r'因子工程.测试文档.'
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
-# ("    策略名称, 开始时间, 结束时间, 累计收益率 %, 年化收益率 %, 最大回撤 %, 最大回撤持续天数, 最大回撤修复天数, sharpe比率, sortino比率, calmar比率, 年化波动率 %, 日波动率 %, 持仓比率 %, 均持bars, "
-#  "交易次数, 均持天数, 分段corr一阶, 分段corr方向, max_period_sum_rate, 交易胜率 %, 盈亏比, ln盈亏比, 分段胜率 %, bar胜率 %, 最大连续盈利次数, 最大连续亏损次数, 交易成本占比 %,)
-# "
+
     if 1:
         filter_config = {
             "backtest_config": {"fees": 0.0008, "transaction_cost": 0.0008, "rf": 0.00, "jz_mode": "d",
                                 "base_time_inv": "15min", "resample_rule": "1MS", "his_buff_days": 30,
                                 "start": time_range[0], "end": time_range[1]},
             "mp_num_workers": 3,
-            "test_num": 3000,
+            "test_num": 0,
             "m_list": m_list,
             "code_ids": code_ids,
             "frequencys": ["15min"],
-            "inv_list": ["15min", "30min", "1h"][:1],
+            "inv_list": ["5min", "30min", "1h"][:1],
             "entry_filters": [],
             "entry_signals": [],
             "exit_signals": [],
@@ -599,7 +578,6 @@ if __name__ == "__main__":
             "constraint_config": [
                 {"name": "calmar比率", "threshold": 1, "direction": 1},
                 {"name": "交易次数", "threshold": 20, "direction": 1},
-                # {"name": "最大连续盈利次数", "threshold": 4, "direction": 1},
                 {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
                 {"name": "最大回撤%", "threshold": 15, "direction": -1},
                 {"name": "交易成本占比%", "threshold": 40, "direction": -1},
@@ -616,52 +594,11 @@ if __name__ == "__main__":
                                                 "max_period_sum_rate"]},
         }
 
-        filter_config.update({"mp_num_workers": 5,})
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop-crypto"
+        filter_config.update({"mp_num_workers": 8,
+                              "trail_exit": ["trailing_stop_profit"],
+                              })
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit"
         os.makedirs(save_dir, exist_ok=True)
         filter_config.update({"save_dir": save_dir})
         run_main_entry_long_or_short_or_both(filter_config)
 
-    if 0*1:
-        filter_config = {
-            "backtest_config": {"fees": 0.0008, "transaction_cost": 0.0008, "rf": 0.00, "jz_mode": "d",
-                                "base_time_inv": "15min", "resample_rule": "1MS", "his_buff_days": 30,
-                                "start": time_range[0], "end": time_range[1]},
-            "mp_num_workers": 3,
-            "test_num": 100,
-            "m_list": m_list,
-            "code_ids": code_ids,
-            "frequencys": ["15min"],
-            "inv_list": ["15min", "30min", "1h"][:],
-            "entry_filters": [],
-            "entry_signals": [],
-            "exit_signals": [],
-            "trail_exit": [],
-            "test_signals": test_signals,
-
-            "constraint_config": [
-                {"name": "calmar比率", "threshold": 1, "direction": 1},
-                {"name": "交易次数", "threshold": 20, "direction": 1},
-                # {"name": "最大连续盈利次数", "threshold": 4, "direction": 1},
-                {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
-                {"name": "最大回撤%", "threshold": 15, "direction": -1},
-                {"name": "交易成本占比%", "threshold": 40, "direction": -1},
-                {"name": "max_period_sum_rate", "threshold": 75, "direction": -1},
-            ],
-            "score_config": {"sortino比率": 1 / 6,
-                             "calmar比率": 1 / 6,
-                             "分段胜率%": 1 / 3,
-                             "最大回撤修复天数": -1 / 3},
-            "cluster_config": {"n_clusters": 8,
-                               "max_clusters": 8,
-                               "n_per_cluster": 3,
-                               "col_clusters": ["分段corr一阶", "交易次数", "均持天数", "交易胜率%", "ln盈亏比", "分段胜率%", "calmar比率", "最大连续盈利次数", "最大连续亏损次数",
-                                                "max_period_sum_rate"]},
-        }
-
-        filter_config.update({"mp_num_workers": 8,})
-
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\filter-V3-11month-trailing_stop-crypto"
-        os.makedirs(save_dir, exist_ok=True)
-        filter_config.update({"save_dir": save_dir})
-        run_main_filter_long_or_short_or_both(filter_config)

@@ -16,7 +16,7 @@ matplotlib.rcParams['axes.unicode_minus'] = False
 import matplotlib.pyplot as plt
 
 # from 优化回测_V400_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
-from 优化回测_V500_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
+from 优化回测_V500_new import run_strategy_single, basic_metricsv3, run_batch_single_stg_with_jz
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -1535,8 +1535,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         all_df = []
         for csv_path0 in look_in_pp:
 
-            # csv_path = csv_path0.replace("GCmain", code_id)
-            csv_path = code_id+csv_path0.split("main")[-1]
+            csv_path = csv_path0.replace("GCmain", code_id)
 
             logger.info(f"正在读取CSV文件: {csv_path}")
             df = pd.read_csv(csv_path)
@@ -1595,7 +1594,7 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
     logger.info("开始批量回测策略...")
     try:
 
-        (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_batch_single_stg(
+        (all_stg_names, all_pos_df, all_jz_df), all_metrics = run_batch_single_stg_with_jz(
                                                             code_id=code_id,
                                                             market_data_paths=config["mk_data_paths"],
                                                             all_stg_str_name_list=strategy_names,
@@ -1778,7 +1777,9 @@ def run_main(config: dict):
     # 按模板生成行情数据路径（保持原脚本模板：D:\贵金属_data\comex_{symbol}_{frequency}.csv）
     config["mk_data_paths"] = {
         s: rf"D:\贵金属_data\comex_{config['frequency']}\comex_{s}_{config['frequency']}.csv"
+        if s not in ["BTCmain", "ETHmain", "DOGEmain"] else rf"D:\贵金属_data\comex_{config['frequency']}\{s}_{config['frequency']}.csv"
         for s in config["code_ids"]
+
     }
 
     for code_id in config["code_ids"]:
@@ -1799,12 +1800,12 @@ if __name__ == "__main__":
     # print(df)
     # exit()
 
-    code_ids = ["GCmain", "CLmain","SImain",  "HGmain", "NQmain",
+    code_ids = ["BTCmain","ETHmain","DOGEmain","GCmain", "CLmain","SImain",  "HGmain", "NQmain",
                 "ZLmain", "ZWmain", "ZSmain", "ZMmain",  # "ZCmain","ESmain",
-                ][:4]
+                ][3:7]
 
     if 1:
-        frequency = "15min"
+        frequency = "5min"
         backtest_config = {
             "transaction_cost": 0.0005,  # 单边交易成本
             "rf": 0.00,  # 无风险利率
@@ -1832,7 +1833,7 @@ if __name__ == "__main__":
             "code_ids": code_ids[:],
 
             "choose_n": 10,
-            "num_processes": 8,  # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
+            "num_processes":5,  # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
             "optimization_config": {
                 "population_size": 100,  # 种群大小
                 "n_generations": 100,  # 迭代代数
@@ -1861,7 +1862,7 @@ if __name__ == "__main__":
 
             # 本次运行的品种 ×
             'save_cfg': {'save_n': 3,
-                         "save_filter_list": [ ('26-09-01+累计收益率%', -0.51), ('26-10-01+累计收益率%', -0.51), ('26-11-01+累计收益率%', -0.51) ],
+                         "save_filter_list": [ ('26-09-01+累计收益率%', -2.51), ('26-10-01+累计收益率%', -2.51), ('26-11-01+累计收益率%', -2.51) ],
                          "long_save_list": ['total_return', 'calmar_ratio', 'sharpe_ratio', 'per_cm', '2026-11-01+交易胜率%', '2026-11-01+最大连续盈利次数', ],
                          "short_save_list": ['max_drawdown', 'avg_correlation', 'avg_pos_correlation', 'per_mmd_max', '2026-11-01+最大连续亏损次数', ],
                          },
@@ -1879,24 +1880,29 @@ if __name__ == "__main__":
         }
 
         # config = {**config, **{            "directions": ["both","long", "short"][:1],
-        #     "look_in_dir": [fr"D:\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_new_pool_nor\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        #     "look_in_dir": [fr"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit\15min\stg_results_new_pool_nor\GCmain_20260701_20261125_4_1_res_metrics.csv",
         #                     ],
-        #     "output_dir": rf"D:\stg_multi_factor_nick\因子工程\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\二次组合策略结果", }}
+        #     "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit\15min\stg_results_new_pool_nor\二次组合策略结果", }}
+        # run_main(config)
+        #
+        #
+        # config = {**config, **{            "directions": ["both","long", "short"][:1],
+        #     "look_in_dir": [fr"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit\15min\stg_results_new_pool_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        #                     ],
+        #     "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit\15min\stg_results_new_pool_inverse\二次组合策略结果", }}
         # run_main(config)
 
-
-        b_dir = rf'C:\Users\T14p\Desktop\策略dir'
-
-        # config = {**config, **{
-        #     "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
-        #                     ],
-        #     "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\二次组合策略结果", }}
-        # run_main(config)
-
-        config = {**config, **{ "directions": ["long", "short"][:],
-
-            "look_in_dir": [fr"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
+        config = {**config, **{            "directions": ["long", "short","both",][:2],
+            "look_in_dir": [fr"C:\Users\T14p\Desktop\策略dir\signal-V3-11month-trailing_stop\5min\stg_results_inverse\GCmain_20260701_20261125_4_1_res_metrics.csv",
                             ],
-            "output_dir": rf"{b_dir}\signal-V3-11month-trailing_stop_profit\15min\stg_results_nor\二次组合策略结果", }}
+            "output_dir": rf"C:\Users\T14p\Desktop\策略dir\signal-V3-11month-trailing_stop\5min\stg_results_inverse\二次组合策略结果", }}
         run_main(config)
+
+
+        config = {**config, **{            "directions": ["long", "short","both",][:2],
+            "look_in_dir": [fr"C:\Users\T14p\Desktop\策略dir\signal-V3-11month-trailing_stop\5min\stg_results_nor\GCmain_20260701_20261125_4_1_res_metrics.csv",
+                            ],
+            "output_dir": rf"C:\Users\T14p\Desktop\策略dir\signal-V3-11month-trailing_stop\5min\stg_results_nor\二次组合策略结果", }}
+        run_main(config)
+
 

@@ -723,7 +723,7 @@ if __name__ == "__main__":
               "environment": "sandbox",
               "base_dir": r"D:\贵金属_data",
               "all_code_ids": ["GCmain", "SImain", "CLmain", "HGmain", "ZCmain", "ZSmain", "ZLmain", "ZMmain", "ZWmain"][:],
-              "end_date": '2026-11-01'
+              "end_date": '2026-10-01'
               }
 
     config0 = {"download_name": "neo",
@@ -739,7 +739,7 @@ if __name__ == "__main__":
               "end_date": '2026-11-01'
               }
 
-    for inv in ["15min",  "30min", "60min","5min",][:]:
+    for inv in ["15min",  "30min", "60min","5min",][-1:]:
         test_tiger_interface(period = inv,config=config)
 
     exit()

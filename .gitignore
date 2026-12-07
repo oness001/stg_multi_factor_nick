@@ -34,6 +34,7 @@ run_data_result/
 *.log
 *.xlsx
 *.xls
+*.pkl
 *.html
 *.png
 # OS files

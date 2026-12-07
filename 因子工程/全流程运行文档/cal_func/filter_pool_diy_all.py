@@ -7738,8 +7738,8 @@ if True:
         mpl.rcParams['font.family'] = 'SimHei'  # 显示中文
         mpl.rcParams['axes.unicode_minus'] = False  # 显示负号
         import matplotlib.pyplot as plt
-        import plotly.graph_objects as go
-        from plotly.subplots import make_subplots
+        # import plotly.graph_objects as go
+        # from plotly.subplots import make_subplots
         from tqdm import tqdm
         from sklearn.cluster import KMeans
         from sklearn.metrics import silhouette_score
