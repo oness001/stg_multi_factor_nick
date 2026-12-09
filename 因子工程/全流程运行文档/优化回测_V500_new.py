@@ -126,7 +126,7 @@ if True:
             time_name="datetime",
             base_rule='15min',
     ) -> Dict:
-        if (inv_num == 1)|(round(inv_num,2)==0):
+        if inv_num == 1:
             signal_dict_new = signal_dict
         else:
             _inv_num = inv_num - 1
@@ -276,6 +276,10 @@ if True:
     def is_false_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([False] * len(market_df))
 
+    def is_use_filter_exit(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([True] * len(market_df))
+    def is_use_filter_entry(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([False] * len(market_df))
 
     def is_true_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
         return np.array([True] * len(market_df))
@@ -330,7 +334,7 @@ if True:
                 name0 = name0.split("+")[1]
 
             func_name = name0.split("^")[0]
-            if func_name in ['is_true_signal']:
+            if func_name in ['is_true_signal','is_use_filter_entry','is_use_filter_exit']:
                 res_arr = np.ones(len(market_df), dtype=bool)
 
                 return {"price^signal_bool": res_arr}, res_arr
@@ -392,7 +396,7 @@ if True:
             res_signal_dict[name] = resdict
 
             if pool_concatenate in ["or"]:
-                if name not in ['is_true_signal', 'is_false_signal']:
+                if name not in ['is_true_signal', 'is_false_signal','is_use_filter_entry','is_use_filter_exit']:
                     all_res_shift = np.concatenate([[False], res_arr[:-1]])
                     all_res = res_arr & ~all_res_shift
                 else:
@@ -1329,7 +1333,7 @@ if True:
 
             exit_signal_array = np.any(exit_signal_sum, axis=0)
 
-            if np.any(exit_signal_array) and exit_signal_array.size > 0:
+            if np.all(exit_signal_array) and exit_signal_array.size > 0:
                 exit_signal_array = ~entry_filter & entry_filter_shift
                 exit_signal_array = list(exit_signal_array)
 
@@ -1356,9 +1360,9 @@ if True:
         exit_dict = {}
         for exit_trail0 in exit_trail_signal_combined:
             func_name, *func_params = parse_strategy_to_func_params(exit_trail0)
-
             func = _SIGNAL_FUNCTIONS.get(func_name)  # 自动查找
             if func is not None:
+
 
                 params = parse_params_to_types(func_params)
 
@@ -1451,9 +1455,10 @@ if True:
 
             exit_signal_array = np.any(exit_signal_sum, axis=0)
 
-            if np.any(exit_signal_array) and exit_signal_array.size > 0:
+            if np.all(exit_signal_array) and exit_signal_array.size > 0:
                 exit_signal_array = ~entry_filter & entry_filter_shift
                 exit_signal_array = list(exit_signal_array)
+
             elif np.sum(exit_signal_array) == 0 and exit_signal_array.size > 0:
 
                 exit_signal_array = list(exit_signal_array)
@@ -1839,9 +1844,12 @@ if True:
             del market_df_full
             del precomputed_data_full_all
             # 1. 父进程先落盘
-            os.makedirs("./temp_cache", exist_ok=True)
-            market_df_path = "./temp_cache/market_df.pkl"
-            precomputed_data_path = "./temp_cache/precomputed_data.pkl"
+            # 【bug修复】temp_cache 按进程 pid 隔离: 原固定共享路径在同 CWD 并发运行时会被其他
+            # V500 进程覆盖, maxtasksperchild 重生的 worker 重新读盘会拿到别的批次的数据(KeyError/错配)
+            _cache_dir = os.path.join("./temp_cache", f"run_{os.getpid()}")
+            os.makedirs(_cache_dir, exist_ok=True)
+            market_df_path = os.path.join(_cache_dir, "market_df.pkl")
+            precomputed_data_path = os.path.join(_cache_dir, "precomputed_data.pkl")
             market_df.to_pickle(market_df_path)
             pd.to_pickle(precomputed_data, precomputed_data_path)
 
@@ -1975,9 +1983,12 @@ if True:
             del market_df_full
             del precomputed_data_full_all
             # 1. 父进程先落盘
-            os.makedirs("./temp_cache", exist_ok=True)
-            market_df_path = "./temp_cache/market_df.pkl"
-            precomputed_data_path = "./temp_cache/precomputed_data.pkl"
+            # 【bug修复】temp_cache 按进程 pid 隔离: 原固定共享路径在同 CWD 并发运行时会被其他
+            # V500 进程覆盖, maxtasksperchild 重生的 worker 重新读盘会拿到别的批次的数据(KeyError/错配)
+            _cache_dir = os.path.join("./temp_cache", f"run_{os.getpid()}")
+            os.makedirs(_cache_dir, exist_ok=True)
+            market_df_path = os.path.join(_cache_dir, "market_df.pkl")
+            precomputed_data_path = os.path.join(_cache_dir, "precomputed_data.pkl")
             market_df.to_pickle(market_df_path)
             pd.to_pickle(precomputed_data, precomputed_data_path)
 
@@ -3023,7 +3034,7 @@ if __name__ == "__main__":
                          'trail_ExitSignals': {"select_count": 1, 'combination': 'or', 'items': []},
                          }
 
-    frequency = "5min"
+    frequency = "15min"
     MK_DATA_PATHS = {
         "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         # "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
@@ -3057,12 +3068,12 @@ if __name__ == "__main__":
             "rf": 0.00,
             "jz_mode": "d",  # 无风险利率
             "start": datetime(2026, 7, 1),
-            "end": datetime(2026, 9, 20),
+            "end": datetime(2026, 11, 25),
 
         }
         for code_id in MK_DATA_PATHS.keys():
             all_stg_str_name_list = [
-                '30min+MOM_right_RVI_K_direct_short^30^QT^57^2.8&5min+right_SMI_J_direct_short^120^QT^180^4.0&is_false_signal&trailing_stop^40^3.5&short',]
+                '15min+MOM_left_TSI_direct_long^70^MAMA_plus^49^2.4&is_use_filter_entry&is_use_filter_exit&&long',]
             backtest_res_dict, precomputed_data_full_all = run_strategy_single(
                 code_id=code_id,
                 market_data_paths=MK_DATA_PATHS,
@@ -3089,7 +3100,7 @@ if __name__ == "__main__":
                 "exit_position": {f0: precomputed_data_full_all["trail_ExitSignals"][stg_name].get(f0, {}) for f0 in stg_name.split('&')[3].split("|")},
             } for stg_name, stg_result in backtest_res_dict.items()}
 
-            print('绘制 回测结果')
+            # print(f'绘制 回测结果：{all_stg_result.get('metrics')}')
             render_strategy_group(all_stg_result, "newtest", output_dir='D:/nick01/stg_multi_factor_nick/回测结果-test')
             exit()
 

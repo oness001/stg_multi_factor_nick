@@ -481,7 +481,7 @@ def _signal_points(pre: Sequence[Dict[str, Any]], stg_params: Dict[str, Any], df
     points: List[tuple] = []
     for group_idx, names, is_exit in ((1, "EntrySignals", False), (2, "ExitSignals", True)):
         for fname in stg_params[names]:
-            if fname not in ["is_true_signal", "is_false_signal"]:
+            if fname not in ["is_true_signal", "is_false_signal",'is_use_filter_entry','is_use_filter_exit']:
                 points.append((fname, _entry_exit_y(_bool_mask(pre[group_idx][fname]["price^signal_bool"]),
                                                     df, direction_long, is_exit, open_offset),
                                next(color_iter)))
@@ -762,7 +762,7 @@ def _render_main(params: Dict[str, Any], shared: Dict[str, Any]) -> None:
     vmask = np.zeros(len(df), dtype=bool)
     for g, names in ((1, stg_params["EntrySignals"]), (2, stg_params["ExitSignals"])):
         for fname in names:
-            if fname not in ["is_true_signal", "is_false_signal"]:
+            if fname not in ['is_true_signal','is_use_filter_entry','is_use_filter_exit', "is_false_signal"]:
                 vmask |= _bool_mask(pre[g][fname]["price^signal_bool"])
     if exit_sd is not None:
         vmask |= _bool_mask(exit_sd["price^signal_bool"])
@@ -779,9 +779,10 @@ def _render_main(params: Dict[str, Any], shared: Dict[str, Any]) -> None:
     # ExitSignals 因子的非 price^signal_bool 指标列：overlap 叠加到 K 线行（默认显示）。
     # nan 一律不转换、保留 null（断线，nan 处无任何标记）：bool 列也走 float 路径而非 0 阶梯。
     exit_names = [n for n in stg_params["ExitSignals"]
-                  if n not in ["is_true_signal", "is_false_signal"]]
+                  if n not in ['is_true_signal', 'is_use_filter_entry', 'is_use_filter_exit', "is_false_signal"]]
     exit_multi = len(exit_names) > 1  # 多出场因子时加序号前缀（1出场/2出场）
-    for fi, fname in enumerate(exit_names, start=1):
+    # for fi, fname in enumerate(exit_names, start=1):
+    for fi, fname in enumerate([], start=1):
         sd_ex = pre[2].get(fname) or {}
         for key, series in sd_ex.items():
             if key == "price^signal_bool":  # 已画出场圆点，不重复
@@ -816,7 +817,7 @@ def _render_main(params: Dict[str, Any], shared: Dict[str, Any]) -> None:
     for group_idx, tag, names, default_on in (
             (0, "过滤", stg_params["EntryFilters"], False),
             (1, "入场", [n for n in stg_params["EntrySignals"]
-                         if n not in ["is_true_signal", "is_false_signal"]], True)):
+                         if n not in ['is_true_signal', 'is_use_filter_entry', 'is_use_filter_exit', "is_false_signal"]], True)):
         multi = len(names) > 1  # 多过滤/多入场时加序号前缀区分（1过滤/2过滤、1入场/2入场）
         for fi, fname in enumerate(names, start=1):
             sd = pre[group_idx].get(fname) or {}
@@ -1166,8 +1167,8 @@ def get_decode_parame(p):
         exp = p.get("ExitPositions", [])
         direction = p.get("Direction")
         s_name = f"{'|'.join(enf)}&{'|'.join(ens)}&{'|'.join(exs)}&{'|'.join(exp)}&{direction}"
-    if direction not in ["long", "short"]:
-        raise ValueError("direction 必须为 long 或 short")
+    if direction not in ["long", "short","both"]:
+        raise ValueError("direction 必须为 long 或 short 或 both")
 
     stg_decode_dict = {"StrategyName": s_name, "EntryFilters": enf, "EntrySignals": ens, "ExitSignals": exs,
                            "ExitPositions": exp, "Direction": direction}
