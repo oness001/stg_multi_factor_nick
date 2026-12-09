@@ -1,10 +1,5 @@
-import sys
-import os
 import warnings
-from datetime import datetime
 
-import numpy as np
-import pandas as pd
 import matplotlib
 
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
@@ -15,7 +10,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 # 从优化回测_V3.py导入核心库
-from 优化回测_V330_new import *
+from 因子工程.bak.优化回测_V330_new import *
 
 logger.remove()
 logger.add(sink=sys.stderr, level="INFO")
@@ -364,8 +359,8 @@ if __name__ == "__main__":
         short_mtc_dict[symbol] = short_mtc_dict0
 
 
-    from cal_func.filter_pool_trend_l import _trend_indicator_0
-    from cal_func.filter_pool_trend_l import *
+    from 因子工程.bak.cal_func import _trend_indicator_0
+    from 因子工程.bak.cal_func import *
 
     filter_pool = ['trend_simple', 'trend_simpl_q', 'trend_simpl_std_updn', 'trend_simpl_dif_f_l'][:1]
     all_filter_dict = _trend_indicator_0

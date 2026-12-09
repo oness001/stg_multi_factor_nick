@@ -704,7 +704,7 @@ SECOND_OPT_CONFIG_DEFAULT = {
 # ==================== 工具函数 ====================
 
 def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = None):
-    from cal_func.exit_pool_2 import trailing_stop_profit, trail_multiple_exit_1, trailing_stop
+    from 因子工程.bak.cal_func import trailing_stop_profit, trail_multiple_exit_1, trailing_stop
     pos_columns = [col for col in df_pos.columns if col.startswith('strategy_') or ("&" in col)]
 
     close = mk_df['close'].values

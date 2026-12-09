@@ -35,7 +35,7 @@ from loguru import logger  # Loguru：现代化的日志记录库
 from pymoo.core.callback import Callback
 from tqdm import tqdm
 
-from 因子工程.全流程运行文档.cal_func.signal_module.entry_pool1 import exit_signal_numba
+from 因子工程.bak.cal_func import exit_signal_numba
 
 sys.path.insert(0, r'D:\nick01\stg_multi_factor_nick\全流程运行文档')
 # 配置 loguru 日志系统
@@ -1846,7 +1846,7 @@ if True:
             # 1. 父进程先落盘
             # 【bug修复】temp_cache 按进程 pid 隔离: 原固定共享路径在同 CWD 并发运行时会被其他
             # V500 进程覆盖, maxtasksperchild 重生的 worker 重新读盘会拿到别的批次的数据(KeyError/错配)
-            _cache_dir = os.path.join("./temp_cache", f"run_{os.getpid()}")
+            _cache_dir = os.path.join("../bak/temp_cache", f"run_{os.getpid()}")
             os.makedirs(_cache_dir, exist_ok=True)
             market_df_path = os.path.join(_cache_dir, "market_df.pkl")
             precomputed_data_path = os.path.join(_cache_dir, "precomputed_data.pkl")
@@ -1985,7 +1985,7 @@ if True:
             # 1. 父进程先落盘
             # 【bug修复】temp_cache 按进程 pid 隔离: 原固定共享路径在同 CWD 并发运行时会被其他
             # V500 进程覆盖, maxtasksperchild 重生的 worker 重新读盘会拿到别的批次的数据(KeyError/错配)
-            _cache_dir = os.path.join("./temp_cache", f"run_{os.getpid()}")
+            _cache_dir = os.path.join("../bak/temp_cache", f"run_{os.getpid()}")
             os.makedirs(_cache_dir, exist_ok=True)
             market_df_path = os.path.join(_cache_dir, "market_df.pkl")
             precomputed_data_path = os.path.join(_cache_dir, "precomputed_data.pkl")
@@ -3056,7 +3056,7 @@ if __name__ == "__main__":
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
 
     if 1 :  # 原始测试
-        from cal_func.filter_pool_diy_all import expand_params
+        from 因子工程.bak.cal_func import expand_params
 
         _SIGNAL_FUNCTIONS = import_modules(m_list)
         EXIT_FUNC_G = _SIGNAL_FUNCTIONS.get("generate_exit_signal")
@@ -3134,7 +3134,7 @@ if __name__ == "__main__":
 
     if 1:  # 原始测试
 
-        from cal_func.filter_pool_diy_new import expand_params, multi_filter_dict_long
+        from 因子工程.bak.cal_func import expand_params, multi_filter_dict_long
 
         _SIGNAL_FUNCTIONS = import_modules(m_list)
 

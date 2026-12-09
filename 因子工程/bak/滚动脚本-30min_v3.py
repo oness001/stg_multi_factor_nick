@@ -15,9 +15,6 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import matplotlib
-import matplotlib.pyplot as plt
-from orjson import orjson
-import glob
 
 # matplotlib.use('Agg')
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
@@ -32,7 +29,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 从优化回测.py导入核心库
-from 优化回测_V3 import  (
+from 因子工程.bak.优化回测_V3 import  (
     run_optimization_batch,
     logger
 )

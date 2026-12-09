@@ -1,9 +1,8 @@
 import pandas as pd
 import numpy as np
-import json
 import os
 import sys
-from typing import Dict, List, Tuple
+from typing import Dict, List
 from datetime import datetime
 from loguru import logger
 import traceback
@@ -13,10 +12,9 @@ import matplotlib
 
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']
 matplotlib.rcParams['axes.unicode_minus'] = False
-import matplotlib.pyplot as plt
 
 # from 优化回测_V400_new import run_strategy_single, basic_metricsv3, run_batch_single_stg
-from 优化回测_V500_new import run_strategy_single, basic_metricsv3, run_batch_single_stg_with_jz
+from 优化回测_V500_new import basic_metricsv3, run_batch_single_stg_with_jz
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -705,7 +703,7 @@ SECOND_OPT_CONFIG_DEFAULT = {
 # ==================== 工具函数 ====================
 
 def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = None):
-    from cal_func.exit_pool_2 import trailing_stop_profit, trail_multiple_exit_1, trailing_stop
+    from 因子工程.bak.cal_func import trailing_stop_profit, trail_multiple_exit_1, trailing_stop
     pos_columns = [col for col in df_pos.columns if col.startswith('strategy_') or ("&" in col)]
 
     close = mk_df['close'].values
@@ -1380,7 +1378,6 @@ def run_portfolio_optimization(
         )
 
         if False:
-            from pymoo.util.ref_dirs import get_reference_directions
             # 配置 NSGA-III
             n_dim = len(objectives_config)
             n_generations = 100

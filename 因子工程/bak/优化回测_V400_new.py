@@ -2900,7 +2900,7 @@ if __name__ == "__main__":
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
 
     if 1:  # 原始测试
-        from cal_func.filter_pool_diy_all import expand_params
+        from 因子工程.bak.cal_func import expand_params
 
         _SIGNAL_FUNCTIONS = import_modules(m_list)
         # exit_module = sys.modules[f"{r_dir}exit_pool"]
@@ -2980,7 +2980,7 @@ if __name__ == "__main__":
 
     if 1 * 0:  # 原始测试
 
-        from cal_func.filter_pool_diy_new import expand_params, multi_filter_dict_long
+        from 因子工程.bak.cal_func import expand_params, multi_filter_dict_long
 
         _SIGNAL_FUNCTIONS = import_modules(m_list)
 

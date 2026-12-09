@@ -35,11 +35,10 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 
 # 从优化回测_V3.py导入核心库
-from 优化回测_V330_new import (
+from 因子工程.bak.优化回测_V330_new import (
     run_optimization_batch,
     logger
 )
-from new_func.filter_pool import *
 
 logger.remove()
 logger.add(sink=sys.stderr, level="INFO")
@@ -127,76 +126,70 @@ def _run_one_ns_diy(config: dict, Ns):
 
     SAVE_DIR_PATH = os.path.join(out_dir_base, rf'滚动信号结果-{frequency}-{label_str}')
     os.makedirs(SAVE_DIR_PATH, exist_ok=True)
+    roll_signal_path = diy_cfg["roll_signal_path"]
 
 
     STRATEGY_PARAMS_CONFIG_long = {}
     STRATEGY_PARAMS_CONFIG_short = {}
 
     winlabel0 = diy_cfg["winlabel0"]
-    roll_signal_path = diy_cfg["roll_signal_path"]
-    roll_filter_path = diy_cfg["roll_filter_path"]
     for symbol_id in code_ids:
-
+        signal_path = fr'D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块-new-s\{frequency}\entries_results\{symbol_id}_{frequency}_entries_20260701_20260915_3_1_全量滚动窗口筛选结果.csv'
         try:
-            filter_path = roll_filter_path.replace('GCmain',symbol_id)
-            df = pd.read_csv(filter_path)
-            df['direction'] = df['策略名称'].apply(lambda x:x.split("&")[-1])
-            df['signal_func'] = df['策略名称'].apply(lambda x:x.split("&")[0] )
-            long_filter_list = df[df['direction'] == 'long']['signal_func'].tolist()
-            long_filter_list = list(set(long_filter_list))
-            short_filter_list = df[df['direction'] == 'short']['signal_func'].tolist()
-            short_filter_list = list(set(short_filter_list))
+            filter_path = fr'D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块-new-s\{frequency}\filters_results\{symbol_id}_{frequency}_filters_20260701_20260915_3_1_全量滚动窗口筛选结果.csv'
+            df = pd.read_csv(filter_path, usecols=['signal_id', 'direction'])
+            df = df[df['signal_id'] != "signal_id"]
+            df = df.drop_duplicates('signal_id')
+            long_filter_list = df[df['direction'] == 'long']['signal_id'].tolist()
+            df = pd.read_csv(filter_path, usecols=['signal_id', 'direction'])
+            df = df[df['signal_id'] != "signal_id"]
+            df = df.drop_duplicates('signal_id')
+            short_filter_list = df[df['direction'] == 'short']['signal_id'].tolist()
+
+            # filter_path = fr'D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块-new\15min\filters-new_results_V2\{symbol_id}_{frequency}_filters-new_20260501_20260831_4_1_全量滚动窗口筛选结果.csv'
+            # df = pd.read_csv(filter_path, usecols=['策略名称', 'direction'])
+            # df = df[df['策略名称'] != "策略名称"]
+            # df = df.drop_duplicates('策略名称')
+            # long_filter_list = df[df['direction'] == 'long']['策略名称'].tolist()
+            # short_filter_list = df[df['direction'] == 'short']['策略名称'].tolist()
+            # long_filter_list = [str(c).split("&")[0] for c in long_filter_list]
+            # short_filter_list = [str(c).split("&")[0] for c in short_filter_list]
+            # print(long_filter_list)
+            # print(short_filter_list)
+            # exit()
 
 
-            signal_path = roll_signal_path.replace('GCmain',symbol_id)
-            df = pd.read_csv(signal_path)
-            df = df.drop_duplicates('策略名称')
-            df['signal_func'] = df['策略名称'].apply(lambda x:x.split("&")[1] )
-            df['signal_func_name'] = df['策略名称'].apply(lambda x:x.split("&")[1].split("^")[0] )
-            df['direction'] = df['策略名称'].apply(lambda x:x.split("&")[-1])
-            df['trailing_stg'] = df['策略名称'].apply(lambda x:x.split("&")[-2])
-
-            trailing_stg_list = df['trailing_stg'].tolist()
-            trailing_stg_list = list(set(trailing_stg_list))
-            df = df.sort_values(['sharpe比率'], ascending=False)
-            all_df_list = []
-            for k,v in df.groupby(["direction",'signal_func_name']):
-                v = v.tail(4)
-                all_df_list.append(v)
-
-            df = pd.concat(all_df_list)
-            long_signal_list = df[df['direction'] == 'long']['signal_func'].tolist()
-            long_signal_list = list(set(long_signal_list))
-            short_signal_list = df[df['direction'] == 'short']['signal_func'].tolist()
-            short_signal_list = list(set(short_signal_list))
+            df = pd.read_csv(signal_path, usecols=['signal_id', 'direction'])
+            df = df[df['signal_id'] != "signal_id"]
+            df = df.drop_duplicates('signal_id')
+            long_signal_list = df[df['direction'] == 'long']['signal_id'].tolist()
+            df = pd.read_csv(signal_path, usecols=['signal_id', 'direction'])
+            df = df[df['signal_id'] != "signal_id"]
+            df = df.drop_duplicates('signal_id')
+            short_signal_list = df[df['direction'] == 'short']['signal_id'].tolist()
 
         except Exception as e:
             logger.error(f"Error processing {symbol_id}: {e}")
             return
-
         tp_lo, tp_hi, tp_step = diy_cfg["tp_range"]
         low_tp = [f'low_tp_shift^{ii}^20' for ii in range(tp_lo, tp_hi, tp_step)] + [f'low_tp^{ii}' for ii in range(tp_lo, tp_hi, tp_step)]
         high_tp = [f'high_tp_shift^{ii}^20' for ii in range(tp_lo, tp_hi, tp_step)] + [f'high_tp^{ii}' for ii in range(tp_lo, tp_hi, tp_step)]
-        if n3 - 1 ==0:
-            low_tp = ['is_false_signal']
-            high_tp = ['is_false_signal']
-            n3 = 1
-        else :
-            n3 = n3-1
+
         stg_cfg0 = [
             {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items': long_filter_list},
             {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': long_signal_list},
-            {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': low_tp},
-            {'name': 'trail_ExitSignals', 'select_count': 1, 'combination': 'or', 'items': trailing_stg_list}
+            {'name': 'ExitSignals', 'select_count': n3 - 1, 'combination': 'or', 'items': short_signal_list + low_tp},
+            {'name': 'trail_ExitSignals', 'select_count': 1, 'combination': 'or', 'items': trailing_stg}
         ]
         STRATEGY_PARAMS_CONFIG_long = {symbol_id: stg_cfg0, **STRATEGY_PARAMS_CONFIG_long}
         stg_cfg0 = [
             {'name': 'EntryFilters', 'select_count': n1, 'combination': 'and', 'items': short_filter_list},
             {'name': 'EntrySignals', 'select_count': n2, 'combination': 'or', 'items': short_signal_list},
-            {'name': 'ExitSignals', 'select_count': n3, 'combination': 'or', 'items': high_tp},
-            {'name': 'trail_ExitSignals', 'select_count': 1, 'combination': 'or', 'items': trailing_stg_list}
+            {'name': 'ExitSignals', 'select_count': n3 - 1, 'combination': 'or', 'items': long_signal_list + high_tp},
+            {'name': 'trail_ExitSignals', 'select_count': 1, 'combination': 'or', 'items': trailing_stg}
         ]
         STRATEGY_PARAMS_CONFIG_short = {symbol_id: stg_cfg0, **STRATEGY_PARAMS_CONFIG_short}
+
     output_dir_long = f"{SAVE_DIR_PATH}\\roll-{n1}_s-{n2}_e-{n3}_jzmode-{BACKTEST_CONFIG.get('jz_mode')}-{winlabel0}-long-多stop"
     os.makedirs(output_dir_long, exist_ok=True)
     output_dir_short = fr"{SAVE_DIR_PATH}\roll-{n1}_s-{n2}_e-{n3}_jzmode-{BACKTEST_CONFIG.get('jz_mode')}-{winlabel0}-short-多stop"
@@ -208,7 +201,7 @@ def _run_one_ns_diy(config: dict, Ns):
         config["objectives_config"] = build_objectives_config(config["long_mtc_dict"])
         config["save_raw_force_filter_config"] = config["long_mtc_dict"]
 
-        run_optimization_batch( code_ids=code_ids,
+        run_optimization_batch(code_ids=code_ids,
                                 start=start,
                                 end=end,
                                 output_dir=output_dir_long,
@@ -221,6 +214,7 @@ def _run_one_ns_diy(config: dict, Ns):
                                 n_generations=OPTIMIZATION_CONFIG["n_generations"],
                                 num_processes=cpu_n,
                                 m_list = m_list
+
                                )
 
     BACKTEST_CONFIG['direction_long'] = False
@@ -319,53 +313,64 @@ def build_trailing_stg(trailing_stg_config: dict) -> list:
 
 
 if __name__ == "__main__":
+    mtc_dict = pd.read_csv(rf"D:\贵金属_data\月度优化指标设置0.csv",encoding="gbk").to_dict(orient="records")
+    # long_mtc_dict ={}
+    # short_mtc_dict ={}
+    # for m in mtc_dict:
+    #     long_mtc_dict.setdefault(m['symbol'],{})
+    #     short_mtc_dict.setdefault(m['symbol'],{})
+    #     for k,mm in m.items() :
+    #         if k in ['total+总收益率%', 'total+最大回撤%', 'total+交易胜率%', 'total+盈亏比']:
+    #             long_mtc_dict[m['symbol']][k] = mm
+    #             short_mtc_dict[m['symbol']][k] = mm
+    #         if '01+总收益率%' in k:
+    #             if mm > 0:
+    #                 long_mtc_dict[m['symbol']][k] = int(mm)+0.1
+    #             if mm < 0:
+    #                 short_mtc_dict[m['symbol']][k] = abs(int(mm))+0.1
+    #         if '01+最大回撤%' in k:
+    #             long_mtc_dict[m['symbol']][k] = mm
+    #             short_mtc_dict[m['symbol']][k] = mm
+    #             # comex 品种（生成 mk_data_paths 行情路径模板）
 
-    long_mtc_dict0 = {"累计收益率%": 10,
-                      "2026-09-01+总收益率%": 1,
-                      "2026-10-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
-                      "2026-11-01+总收益率%": 1,
-                      '最大回撤%': -6,
-                      '交易胜率%': 45,
-                      '盈亏比': 1.5,
-                      '交易次数': 10,
+    long_mtc_dict0 = {"total+总收益率%": 10, "2026-08-01+总收益率%": 1,"2026-04-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
+                      'total+最大回撤%': -6,
+                      'total+交易胜率%': 45,
+                      'total+盈亏比': 1.5,
+                      # 'total+交易次数': 10,
                       }
-    short_mtc_dict0 = {"累计收益率%": 10,
-                       "2026-09-01+总收益率%": 1,
-                       "2026-10-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
-                       "2026-11-01+总收益率%": 1,
-                       '最大回撤%': -6,
-                       '交易胜率%': 45,
-                       '盈亏比': 1.5,
-                       '交易次数': 10,
+    short_mtc_dict0 = {"total+总收益率%": 10, "2026-08-01+总收益率%": 1,"2026-04-01+总收益率%": 1, #"2026-07-01+总收益率%": 1,"2026-06-01+总收益率%": 1,"2026-05-01+总收益率%": 1,"2026-04-01+总收益率%": 1,#"2026-03-01+总收益率%": 1,
+                       'total+最大回撤%': -6,
+                       'total+交易胜率%': 45,
+                       'total+盈亏比': 1.5,
+                       # 'total+交易次数': 10,
                        }
     long_mtc_dict = {}
     short_mtc_dict = {}
 
     all_symbols = ['GCmain', 'SImain', 'CLmain', 'HGmain',
                    'ZSmain', 'ZLmain', 'ZMmain', 'ZWmain', 'ZCmain',
-                   'NQmain', 'ESmain', 'HSImain', 'HTImain'][:1]
+                   'NQmain', 'ESmain', 'HSImain', 'HTImain'][:4]
 
     for symbol in all_symbols:
         long_mtc_dict[symbol] = long_mtc_dict0
         short_mtc_dict[symbol] = short_mtc_dict0
 
     if 1:
-        sys.path.append(rf"D:\nick01\stg_multi_factor_nick\因子工程")
         config = {
             # 优化回测时间范围
-            "start": datetime(2026, 1, 1),
-            "end": datetime(2026, 11, 15),
-            "cpu_n":18,
+            "start": datetime(2026, 5, 1,0,0,0),
+            "end": datetime(2026, 11, 20),
+            "cpu_n":20,
             # ==================== diy 路径配置（main_all_in_one_diy） ====================
-            "m_list" : [f"因子工程.测试文档.filter_pool", f"因子工程.测试文档.factor_pool_channel_V2_raw", f"因子工程.测试文档.exit_pool_2"], #filter_pool_diy_all
+            "m_list" : [f"new_func.filter_pool", f"new_func.factor_pool_channel", f"new_func.exit_pool_2"], #filter_pool_diy_all
             "diy": {
-                "label_str": "寻优策略new", 
+                "label_str": "寻优策略new",
                 "winlabel0": "2026-07-01_2026-10-20",  # 回测窗口标签（也用于输出目录名）
-                "roll_signal_path": rf'D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-trailing_stop_profit-NEW\15min\entries_results\GCmain_15min_entries_20260701_20261030_4_1_全量滚动窗口筛选结果.csv',  # 信号快照CSV根目录
-                "roll_filter_path": rf'D:\nick01\stg_multi_factor_nick\因子工程\筛选模块-channel-V2-10month-filter-NEW\15min\results_new_pool\GCmain_res_metrics_filter.csv',  # 信号快照CSV根目录
+                "roll_signal_path": r'D:\nick01\stg_multi_factor_nick\全流程运行result_data\筛选模块',  # 信号快照CSV根目录
                 "tp_range": (20, 81, 10),  # low_tp/high_tp 生成范围 range(lo, hi, step)
             },
-            "out_dir_base": r'D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果-new',
+            "out_dir_base": r'D:\nick01\stg_multi_factor_nick\全流程运行result_data\策略回测结果',
             # ==================== 基础配置 ====================
             "use_mode": "diy",          # 当前唯一实现路径（main_all_in_one 已移除）
             "frequency": "15min",       # K线周期
@@ -375,7 +380,7 @@ if __name__ == "__main__":
             # 本次运行的品种
             "code_ids": all_symbols[:],
 
-            "ns_list": [(2, 2, 1)][:],
+            "ns_list": [(2, 3, 2)][:],
             "run_l_s": [True,True],   # [是否跑long, 是否跑short]
 
             # ==================== 回测配置 ====================
@@ -388,21 +393,20 @@ if __name__ == "__main__":
                 "resample_rule": "1MS",       # 重采样规则
                 "verbose": 1,
             },
-
             # ==================== 优化配置 ====================
             "optimization_config": {
-                "population_size": 800,
-                "n_generations": 200,
+                "population_size": 1000,
+                "n_generations": 300,
             },
 
             "long_mtc_dict":long_mtc_dict,
             "short_mtc_dict":short_mtc_dict,
             "save_raw_force_filter_config": {
-                                                "累计收益率%": 10,
-                                                 '最大回撤%': -6,
-                                                 '交易胜率%': 45,
-                                                 '盈亏比': 1.5,
-                                                 '交易次数': 20,
+                                                "total+总收益率%": 15,
+                                                 'total+最大回撤%': -6,
+                                                 'total+交易胜率%': 45,
+                                                 'total+盈亏比': 1.5,
+                                                 'total+交易次数': 20,
                                                  },
 
             # 移动止损信号生成参数（与原脚本4段列表推导一致）
@@ -411,8 +415,6 @@ if __name__ == "__main__":
                 "atr_mults": [ 3.5, 4.0],            # ATR乘数
                 "trail_mult_jj_rng": range(25, 85, 5),   # trail_multiple_exit_1 的 jj
             },
-
-
         }
         run_main(config)
 

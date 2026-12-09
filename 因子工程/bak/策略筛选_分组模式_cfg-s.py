@@ -24,7 +24,7 @@ from loguru import logger
 
 # 添加项目根目录到路径
 # from 优化回测_V330 import run_strategy_single
-from 优化回测_V330_new import run_strategy_single
+from 因子工程.bak.优化回测_V330_new import run_strategy_single
 
 matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 中文字体
 matplotlib.rcParams['axes.unicode_minus'] = False    # 负号显示

@@ -36,7 +36,7 @@ import matplotlib.pyplot as plt
 # ==================== 导入 优化回测_V3.py ====================
 # 添加项目根目录到路径（与 策略筛选_分组模式_cfg.py 一致，替代原脚本的 importlib 动态导入）
 # sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from 优化回测_V3 import run_strategy_single
+from 因子工程.bak.优化回测_V3 import run_strategy_single
 # Pymoo 多目标优化库导入
 from pymoo.core.problem import Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2
@@ -381,7 +381,7 @@ def on_second_stg_run(dfjz, df_pos, mk_df, is_plot=0, second_opt_config: Dict = 
     is_plot=True 时遍历 second_opt_config['param_grid'] 做二次优化信号回测并绘图对比
     （适配：is_plot 由 eval_sec 透传进来，second_opt_config 由 config 提供）
     """
-    from cal_func.exit_pool_2 import trailing_stop_profit,trail_multiple_exit_1,trailing_stop
+    from 因子工程.bak.cal_func import trailing_stop_profit,trail_multiple_exit_1,trailing_stop
     if second_opt_config is None:
         second_opt_config = SECOND_OPT_CONFIG_DEFAULT
 
