@@ -52,6 +52,7 @@ from datetime import datetime
 from importlib import import_module
 import multiprocessing as mp
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from loguru import logger
@@ -350,7 +351,7 @@ def precompute_all_part_signals(market_df, signal_names, pool_concatenate='or',
                                 _SIGNAL_FUNCTIONS=None, zq="15min", base_time_inv="15min",
                                 cpu_num=8, including_factor=False):
     """计算每一个部分的信号, 返回 (最终布尔数组字典, 因子字典)"""
-    chunksize = cpu_num
+    chunksize = 20
     if _SIGNAL_FUNCTIONS is None:
         _SIGNAL_FUNCTIONS = {}
         raise ValueError("信号函数字典 _SIGNAL_FUNCTIONS 不能为空!")
@@ -386,7 +387,7 @@ def precompute_all_part_signals(market_df, signal_names, pool_concatenate='or',
     }
 
     if len(tasks) > 200 and cpu_num > 1:
-        with mp.Pool(processes=min(5, cpu_num),
+        with mp.Pool(processes=int(cpu_num*0.9),
                      initializer=_init_precompute_worker,
                      initargs=(_pc_ctx,)) as pool:
             res_iter = pool.imap_unordered(_worker_wrapper, tasks, chunksize=chunksize)
@@ -1034,6 +1035,7 @@ def evaluate_single_strategy(stg_decoded0, arrays, precomputed_data, backtest_co
         pos, exit_res_dict = generate_position_array(
             arrays, f_arrays, e_arrays, x_arrays, trail_names,
             1 if direction == "long" else -1, _SIGNAL_FUNCTIONS)
+
     elif direction == "both":
         pos_l, exit_res_dict = generate_position_array(
             arrays, f_arrays, e_arrays, x_arrays, trail_names, 1, _SIGNAL_FUNCTIONS)
@@ -1043,11 +1045,24 @@ def evaluate_single_strategy(stg_decoded0, arrays, precomputed_data, backtest_co
             pos = np.nan_to_num(pos, nan=0.0, posinf=0.0, neginf=0.0)
         else:
             # 反向腿: 过滤取反 + 入场/出场信号互换(V500 语义)
-            f_arrays_inv = [np.where(a, False, True) for a in f_arrays]
+            if not  np.all(f_arrays):
+                f_arrays_inv = [np.where(a, False, True) for a in f_arrays ]
+            else:
+                f_arrays_inv = f_arrays
             pos_s, exit_res_dict_s = generate_position_array(
-                arrays, f_arrays_inv,e_arrays, x_arrays,  trail_names, -1, _SIGNAL_FUNCTIONS)
+                arrays, f_arrays_inv, x_arrays,e_arrays,  trail_names, -1, _SIGNAL_FUNCTIONS)
             pos = (np.nan_to_num(pos_l, nan=0.0, posinf=0.0, neginf=0.0)
                    + np.nan_to_num(pos_s, nan=0.0, posinf=0.0, neginf=0.0))
+
+            # import matplotlib
+            #
+            # matplotlib.use('tkAgg')  # 注意：matplotlib.use(...) 必须在引入 plt 之前执行，否则可能无法生效。
+            # matplotlib.rcParams['font.sans-serif'] = ['SimHei']  # 使用黑体
+            # matplotlib.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
+            # plt.plot(pos_s,label = "s")
+            # plt.plot(pos_l,label = "l")
+            # plt.legend()
+            # plt.show()
 
             # print(exit_res_dict.keys())
             # exit_res_dict[list(exit_res_dict_s.keys())[0]].update(exit_res_dict_s)
@@ -1204,7 +1219,7 @@ def run_batch_single_stg(code_id, market_data_paths, all_stg_str_name_list, back
         }
         try:
             with mp.Pool(processes=cpu_n, initializer=_init_eval_worker_v6, initargs=(eval_ctx,), maxtasksperchild=2000) as pool:
-                results_iter = pool.imap_unordered(_eval_worker_v6, all_stg_decode_params_map.items(), chunksize=cpu_n)
+                results_iter = pool.imap_unordered(_eval_worker_v6, all_stg_decode_params_map.items(), chunksize=20)
                 pbar = tqdm(results_iter, total=len(all_stg_decode_params_map), desc="多进程回测")
                 for idx, res in enumerate(pbar):
                     get_res(res)
@@ -1316,9 +1331,9 @@ if __name__ == "__main__":
 
     frequency = "15min"
     MK_DATA_PATHS = {
-        # "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
+        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         # "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
-        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
+        # "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
         # "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
         # "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
         # "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
@@ -1333,6 +1348,7 @@ if __name__ == "__main__":
     r_dir = r'因子工程.测试文档.'
 
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
+    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw_look", f"{r_dir}exit_pool_2"]
 
     if 1:  # 原始测试
         _SIGNAL_FUNCTIONS = import_modules(m_list)
@@ -1351,7 +1367,7 @@ if __name__ == "__main__":
             all_stg_str_name_list = [
                 # '15min+MOM_left_TSI_direct_long^70^MAMA_plus^49^2.4&is_use_filter_entry&is_use_filter_exit&&long',
                 # '30min+MOM_right_MACD_H_direct_long^65^MAMA_plus^150^3.8&right_MACD_H_direct_long^29^QT_pro^32^3.2&right_MACD_H_direct_short^29^QT_pro^32^3.2&trailing_stop_profit^100^3.5^4.0&both',
-                '30min+MOM_right_TSI_direct_long^40^MAMA_plus^44^3.4&15min+right_TSI_2madiff_long^170^QT^221^3.2&15min+right_RVI_K_direct_short^190^BB^323^1.2&trailing_stop^40^4.0&both',
+                'is_true_signal&15min+right_RVI_K_direct_long^80^BB_plus2^136^0.8&15min+right_RVI_K_direct_short^80^BB_plus2^136^0.8&trailing_stop_profit^100^4.0^4.0&both',
             ]
             backtest_res_dict, precomputed_data_full_all = run_strategy_single(
                 code_id=code_id,
@@ -1360,7 +1376,7 @@ if __name__ == "__main__":
                 backtest_config=BACKTEST_CONFIG,
                 m_list=m_list,
             )
-            from 因子工程.echarts_render_signal_v4 import render_strategy_group
+            from 因子工程.测试文档.echarts_render_signal_v4 import render_strategy_group
 
             mkdata = backtest_res_dict.pop("market_data")['market_data']
 

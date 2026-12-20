@@ -712,8 +712,38 @@ def test_tiger_interface( period = '15min', config={}):
 
 
 
-if __name__ == "__main__":
 
+if __name__ == "__main__":
+    config = {"download_name": "nick",
+              "tiger_id": "20158212",
+              "account": "21813030645894205",
+              "token_path": "",
+              "private_key": "MIICXgIBAAKBgQChcFaKPxbIrvkZdzipASWahzZT9ujrVFMOR1d52BIQuUvBeFmo4vSbFwxvI/BpNwdKn7P20HJp+CLxsmSFw5i/gqshlZUG5iwx3iD7mhXgZRhXTqQOoAW4pqY4ZUxd0ouJsFD5ZCOM9nl2K2soTc+4ABkHrKJUGaI1mbhtKd6ltwIDAQABAoGAEqjgZ9RI9uM6iZX9J5OpXAYa4nOckm7JttHKK5ws4l/4gKE/g8TPzwlH96SoyhCBOD/jVjjbsKHssBEVi1yDUBgtWZp/r5jArPczm/xwGYX+X8TfShvTfuVX0NE3Q0xv34OW6gf3WyTsbKtrDi6VKC0m9tTAtINj5A8wwTNxDaECQQDio6TJsLrl3ZVmxb7RuY2iitbJB5hdwqY7YZ0pTigV1vkZ8TaReOkKOfJ+ABI7aZzuIcrTfEwgtaUGeYtFeJ6RAkEAtlpcdZo21Jm2zAc3PRZEStpcWj/uS85ALvP3FtC83HeZfmYPTk+O2982FqqZ630pjtW/PYlYxh2wIycTxHyzxwJBAN3W2lUFpVuc0kF/q/EzVBzXE7hAs/aKshYLzT8CHqCKBNhM0GICXPFCmUaWIUKAdThuYU8zKn0V78tvq1A76dECQQCxPpGCSbwj16kjFZxuhvcoXqjHnD5udnJScRXpmkkIbkPG5ULZVmFAe+yiCX8EsyqyyDZThO3B29d5w6DmKmO/AkEAq5e9+mWt5+4KjcN5yAWfap5P+NcrHB7pJhftsQ/KIWePtr7csRfr3QClOVaMaxwDLFz2Mh8ZaZK4mscInGjzkg==",
+              "token": "MTc5NTYwMjEyNDE3MiwxNzk4MTk0MTI0MTcybtqdnfKlH2d+11Byi7Tp2A==",
+              "environment": "sandbox",
+              "base_dir": r"D:\贵金属_data",
+              "all_code_ids": ["SImain", "CLmain","GCmain",  "HGmain", "ZCmain", "ZSmain", "ZLmain", "ZMmain", "ZWmain"][:2],
+              # "all_code_ids": ["GC2702", "GC2704"][1:],
+              "end_date": '2026-01-01'
+              }
+    config = {"download_name": "zy",
+              "tiger_id": "20158223",
+              "account": "21227528568613620",
+              "private_key": "MIICXQIBAAKBgQDBRZhUE9CCUvNLp96BE237cwcpMyEnr5L6vtgDMvJo4/0NMoshNPPCFFqj4WxN/qBrO4AUQ34hF/cX5pZTE0MeRwuHflUbFwXDYkK3XZ2oW+KytCcd/3vPMqQVyFq1/JF72BdbcaoXgQjugb7K66CKODQd2Dh7AK6F3UOYzsrbpwIDAQABAoGBALm2pB72Qz9Xcc1a6yVghChAabsfFFbMERG8XFkGlYRQvxH1ZVdtSGVPpaEftTBk4cTokbPm/sXR/28J9ZyyP6Si25tsedPBD4naDwDbyPEapUC3BdDUV8FQQLE6yO/DSqPpqIHpfbh6Qzf+oQJGQhl6quXGkae1gwpLS9fa8KpxAkEA/z7Avh/FgXBhl/eQSePYiR9GoAaRAjHCEmUKw+RVomG9PgR50XCDvSDYs+BA9ZEt4SAVcKvkm6BI4fwnjH8ESwJBAMHX7AMGyYTzpDVmML+7awI+O8qaMo4UgZnmh7buSdzjYSaII4vzB8by1RqCilq6dOYW4oDFlHzNIZjimN3mlJUCQBB8dCSTlsUyhgszwU0Ue2L38y7Y3brfjeJ0Rkq6z9EqMPf1gAzIEKpBmd2caXWzB9yXnurlH2Hx62M1TzSi65sCQBzlvY9t8ZjaYX58b4QFwpwg/vTjK+o2cGOrFExXFbfSRedioDn6zwv/o3lCQLHp3gd3Hekoi0xXoEyUa0mZWEkCQQC0BBfq3WRjDljCd9M/Zya/o9M2x5ECLNs5i9ygW4Gt+CmuDnHdd+h+SpIWzN3xXWErb/u2+L+7U/LqlRzUtNUS",
+              "token": "MTc5NzU5OTU5MDM0MCwxODAwMTkxNTkwMzQwzTXlKAIxOjUhZS8PY5lBCA==",
+              "environment": "sandbox",
+              "base_dir": r"D:\贵金属_data",
+              # "all_code_ids": ["GCmain", "SImain", "CLmain", "HGmain", "ZCmain", "ZSmain", "ZLmain", "ZMmain", "ZWmain"][:],
+              "all_code_ids": ["UCmain","GC2608","GC2612","GC2702", "GC2704"][:1],
+              "end_date": '2026-01-01'
+              }
+
+
+
+    for inv in ["5min","15min", "30min", "60min",  "1min", ][:2]:
+        test_tiger_interface(period=inv, config=config)
+
+    exit()
     config = {"download_name": "nick",
               "tiger_id": "20158212",
               "account": "21813030645894205",
@@ -723,23 +753,11 @@ if __name__ == "__main__":
               "environment": "sandbox",
               "base_dir": r"D:\贵金属_data",
               "all_code_ids": ["GCmain", "SImain", "CLmain", "HGmain", "ZCmain", "ZSmain", "ZLmain", "ZMmain", "ZWmain"][:],
-              "end_date": '2026-10-01'
+              "end_date": '2026-11-25'
               }
 
-    config0 = {"download_name": "neo",
-              "tiger_id": "20161281",
-              "account": "21441384720201075",
-              "private_key": "MIICXQIBAAKBgQCoVf9Dj4B885heH46nAM0USFRww3okOrm/919UnVeCKYdepsNmSYpIxvaPrcmu3HcSHjAbiHaUgjbQpCTLAHRJqS7MEtAoZKOJmNx6tr2K5FtcVCvvMhZhNFbT4HLNR3N8rcumUP903gIZ79otQ+y2tJSUVsBUZgKuIJS+IbnP3wIDAQABAoGAKFBIDJb+T25LDCeEk0wm0PeteT/nLWv+9hE4/FueDGcDq1BGtWVhP6Keg7Q7+6uCvI0MOlvJAjHZDMhyo0cdke3LJSPrxWu5O9yFxurw90R6n/CByd2KkRT8FwKWH3sNcVYowNd4nl6JsIvmSzz6Kb2xDvg5Tqd3pauFJqxcdjECQQDzOZhTAU0bkfP0Qqc1pV7GpuU3ViF7CqbcSsK6vFlPt4DP1/PmJyGycP0hAawiR+alXcjPZaBtfmvxiG0QVyrXAkEAsS1xfCsGKKXwbv4lw87Z7zAckYtWju4hNTyf7BFWHaiRSBXu/hOFFD3DJ01vadAnzFvb5nmhaaDEjeYpicYqOQJBAKrNrHnF9SdCVMYYtKHIswjgFSHKG5LzhQA4hA1szW9c11meNspOeqx8ClbOfNpKEd/ZP3bd0E50NEuW2bha7lsCQBpzZlXbNngrDdIELy8kWnTTAfDYlHuSIXMJMfbUP779w3K3k45q65sx/UiIzvFFGivwKswlrGtQjQeCLQFcjEECQQCzGOWYdXtCnwx3TV0FPfnBd/S0bpksijIzMdm/zks07O5xYujyzANpG/qXj12xcE1WVnqTiGJGQpw7//9+lQho",
-              "token_path": "", #neo.properties
-              "token_path": "",
-              "token": "MTc5NDU4NTQwOTQ3MiwxNzk3MTc3NDA5NDcyIt3ZrfjGCWQID1UhqGvzrw==",
-              "environment": "sandbox",
-              "base_dir": r"D:\贵金属_data",
-              "all_code_ids": ["ESmain", "NQmain", "HSImain", "HTImain"],
-              "end_date": '2026-11-01'
-              }
 
-    for inv in ["15min",  "30min", "60min","5min",][-1:]:
+    for inv in ["15min",  "30min", "60min","5min",][:]:
         test_tiger_interface(period = inv,config=config)
 
     exit()

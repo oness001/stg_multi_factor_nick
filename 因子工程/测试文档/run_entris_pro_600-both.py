@@ -378,24 +378,24 @@ if __name__ == "__main__":
 
 
     test_signals = {
-    # "both": {
-    #     **right_direct_long,
-    #     **right_2madiff_long,
-    #     },
-        "long": {
-
+    "both": {
         **right_direct_long,
         **right_2madiff_long,
-
-
         },
-        "short": {
-
-            **right_direct_short,
-            **right_2madiff_short,
-
-
-        },
+        # "long": {
+        #
+        # **right_direct_long,
+        # **right_2madiff_long,
+        #
+        #
+        # },
+        # "short": {
+        #
+        #     **right_direct_short,
+        #     **right_2madiff_short,
+        #
+        #
+        # },
     }
 
     # test_signals = {
@@ -415,20 +415,19 @@ if __name__ == "__main__":
     #         **MOM_left_direct_short,
     #     },
     # }
-    code_ids = ["GCmain","CLmain",
-                "BTCmain","ETHmain",
-                "SImain", "HGmain",
-                "NQmain",
-                "ZSmain", "ZMmain", "ZLmain","DOGEmain", "ZWmain"][:1]#"ESmain",
+    code_ids = ["GCmain","BTCmain","CLmain",
+                # "ETHmain",
+                # "SImain", "HGmain",
+                # "NQmain","ESmain",
+                # "ZSmain", "ZMmain", "ZLmain","DOGEmain", "ZWmain"
+                ][:1]#"ESmain",
     time_range = ("2026-7-01", "2026-11-30")
 
     WINDOWS_LABEL = f"{pd.to_datetime(time_range[0],utc =True):%Y%m%d}_{pd.to_datetime(time_range[1],utc =True):%Y%m%d}"
     sys.path.append(rf'D:\stg_multi_factor_nick\因子工程')
     r_dir = r'因子工程.测试文档.'
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
-# ("    策略名称, 开始时间, 结束时间, 累计收益率 %, 年化收益率 %, 最大回撤 %, 最大回撤持续天数, 最大回撤修复天数, sharpe比率, sortino比率, calmar比率, 年化波动率 %, 日波动率 %, 持仓比率 %, 均持bars, "
-#  "交易次数, 均持天数, 分段corr一阶, 分段corr方向, max_period_sum_rate, 交易胜率 %, 盈亏比, ln盈亏比, 分段胜率 %, bar胜率 %, 最大连续盈利次数, 最大连续亏损次数, 交易成本占比 %,)
-# "
+
     if 1:
         filter_config = {
             "backtest_config": {"fees": 0.0008, "transaction_cost": 0.0008, "rf": 0.00, "jz_mode": "d",
@@ -443,18 +442,18 @@ if __name__ == "__main__":
             "entry_filters": [],
             "entry_signals": [],
             "exit_signals": [],
-            "trail_exit": ["trailing_stop_profit"],
+            "trail_exit": ["trailing_stop_profit_plus2"],
             "test_signals": test_signals,
             "WINDOWS_LABEL": WINDOWS_LABEL,
 
             "constraint_config": [
-                {"name": "calmar比率", "threshold": 1, "direction": 1},
-                {"name": "交易次数", "threshold": 20, "direction": 1},
+                {"name": "calmar比率", "threshold": 0.8, "direction": 1},
+                {"name": "交易次数", "threshold": 21, "direction": 1},
                 # {"name": "最大连续盈利次数", "threshold": 4, "direction": 1},
                 {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
                 {"name": "最大回撤%", "threshold": 15, "direction": -1},
-                {"name": "交易成本占比%", "threshold": 40, "direction": -1},
-                {"name": "max_period_sum_rate", "threshold": 75, "direction": -1},
+                {"name": "交易成本占比%", "threshold": 50, "direction": -1},
+                {"name": "max_period_sum_rate", "threshold": 80, "direction": -1},
             ],
             "score_config": {"sortino比率": 1 / 6,
                              "calmar比率": 1 / 6,
@@ -468,19 +467,28 @@ if __name__ == "__main__":
                                                 "max_period_sum_rate"]},
         }
 
-        filter_config.update({"mp_num_workers": 5,
-                              "trail_exit": ["trailing_stop_profit"],
-                              })
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\signal-V600-11month-trailing_stop_profit-long_short"
+
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new"
         os.makedirs(save_dir, exist_ok=True)
-        filter_config.update({"save_dir": save_dir})
+        code_ids = [ "BTCmain"]
+        filter_config.update({"save_dir": save_dir,"code_ids":code_ids,"mp_num_workers": 15,"trail_exit": ["trailing_stop_profit"],})
+        run_main_entry_long_or_short_or_both(filter_config)
+
+        code_ids = ["GCmain", "BTCmain",]
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new"
+        os.makedirs(save_dir, exist_ok=True)
+        filter_config.update({"save_dir": save_dir,"code_ids":code_ids,"mp_num_workers": 15,"trail_exit": ["trailing_stop_profit_plus"],})
         run_main_entry_long_or_short_or_both(filter_config)
 
 
-        filter_config.update({"mp_num_workers": 5,
-                              "trail_exit": ["trailing_stop"],
-                              })
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\signal-V600-11month-trailing_stop-long_short"
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new"
         os.makedirs(save_dir, exist_ok=True)
-        filter_config.update({"save_dir": save_dir})
+        filter_config.update({"save_dir": save_dir,"code_ids":code_ids,"mp_num_workers": 15,"trail_exit": ["trailing_stop_profit_by_trend1"],})
         run_main_entry_long_or_short_or_both(filter_config)
+
+
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend2-both-new"
+        os.makedirs(save_dir, exist_ok=True)
+        filter_config.update({"save_dir": save_dir,"code_ids":code_ids,"mp_num_workers": 14,"trail_exit": ["trailing_stop_profit_by_trend2"],})
+        run_main_entry_long_or_short_or_both(filter_config)
+

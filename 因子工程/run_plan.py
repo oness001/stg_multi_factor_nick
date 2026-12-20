@@ -3,14 +3,12 @@ import subprocess
 import sys
 import os
 
-PY   = r"D:\nick01\stg_multi_factor_nick\.venv12\Scripts\python.exe"
-BASE = r"D:\nick01\stg_multi_factor_nick"
+PY   = r"C:/Users/T14p/PycharmProjects/stg_multi_factor_nick/.venv/Scripts/python.exe"
 
 scripts = [
-    # os.path.join(BASE, "因子工程", "run_yz_pro_V2.py"),
-    # os.path.join(BASE, "因子工程", "run_yz_pro_V2-profit.py"),
-    os.path.join(BASE, "因子工程", "run_single_stg_v3.py"),
-    os.path.join(BASE, "全流程运行文档", "策略-组合优化选择-jason2.py"),
+
+    rf"D:\stg_multi_factor_nick\因子工程\测试文档\run_stg_pro_V600-批量运行.py",
+   rf"D:\stg_multi_factor_nick\因子工程\全流程运行文档\策略-组合优化选择V600-both.py",
 ]
 
 for i, s in enumerate(scripts, 1):

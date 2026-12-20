@@ -1,0 +1,66 @@
+cfgs:
+  name: "ib_data_sv"
+  test_mode: 0
+  print_log: 300
+  per_sleep_ms: 200
+
+
+  check_tick_time_s : 60
+  per_run_min_set : 1
+  tq_second : 5
+
+  min_inv0 : "15min"
+
+  feishu_url  : "https://open.larksuite.com/open-apis/bot/v2/hook/cf9a6c33-6cbc-4017-bece-c8f73627a567"
+  feishu_url_err  : "https://open.larksuite.com/open-apis/bot/v2/hook/cf9a6c33-6cbc-4017-bece-c8f73627a567"
+
+  log_cfg:
+    level: INFO  # 日志级别：DEBUG/INFO/WARNING/ERROR
+    sink: log
+    rotation : "10 MB"
+    colorize : True
+    enqueue : True
+
+
+  rds_cfg:
+    host: 172.16.160.114 #"172.16.160.114"47.83.140.255
+    port: 6379
+    password: "e7LpFUoMwBzjfPBvJW"
+    decode_responses: 1
+
+  # 保存风控数据的 Redis 配置，这里用于日志推送
+  risk_data_rds_cfg:
+    host:  172.16.160.115  # 8.218.222.84 的内网ip"172.16.160.115"
+    port: 6379             # Redis 端口
+    password: "e7LpFUoMwBzjfPBvJW"  # Redis 密码
+    decode_responses: true # 是否自动解码响应（1 转布尔值 true）
+
+  acc_config_ib:
+#    host: "172.16.160.114"
+    host: "127.0.0.1"
+    port: 7496
+    clientId: 66
+    timeout: 5
+    readonly: 0
+
+  #  #交易配置项目
+  data_symbol_cfg:
+    MESmain:  {"ib_symbol":"MES2612", exchange: "CME",    "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    MNQmain:  {"ib_symbol":"MNQ2612", exchange: "CME",    "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    
+    CLmain:   {"ib_symbol":"CL2701",  exchange: "NYMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    MCLmain:  {"ib_symbol":"MCL2701", exchange: "NYMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+
+    GCmain:   {"ib_symbol":"GC2702",  exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    MGCmain:  {"ib_symbol":"MGC2702", exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+
+    SImain:   {"ib_symbol":"SI2703",  exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    SILmain:  {"ib_symbol":"SI2703",  exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    HGmain:   {"ib_symbol":"HG2703",  exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+    MHGmain:  {"ib_symbol":"MHG2703", exchange: "COMEX",  "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["06:02:00-06:58:00"]}
+
+    ZWmain:   {"ib_symbol":"ZW2703",  exchange: "CBOT",   "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["03:21:00-08:58:00", "21:46:00-22:28:00"]}
+    ZMmain:   {"ib_symbol":"ZM2701",  exchange: "CBOT",   "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["03:21:00-08:58:00", "21:46:00-22:28:00"]}
+    ZCmain:   {"ib_symbol":"ZC2703",  exchange: "CBOT",   "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["03:21:00-08:58:00", "21:46:00-22:28:00"]}
+    ZLmain:   {"ib_symbol":"ZL2701",  exchange: "CBOT",   "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["03:21:00-08:58:00", "21:46:00-22:28:00"]}
+    ZSmain:   {"ib_symbol":"ZS2701",  exchange: "CBOT",   "price_ratio": 1 ,  "kline": [["30 mins","22 D"]] ,   "tick": 0,  "timecheck_in": ["03:21:00-08:58:00", "21:46:00-22:28:00"]}

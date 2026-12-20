@@ -2390,7 +2390,7 @@ if __name__ == "__main__":
         exit()
 
 
-    from run_single_stg_v2 import *
+    from 因子工程.bak.run_single_stg_v2 import *
 
     all_params_entry_filters = {}
     all_params_exit_signals = {}

@@ -325,7 +325,7 @@ if __name__ == "__main__":
 
                     if 1 * 0:
                         # from echarts_render_signal_v3 import render_strategy_group
-                        from ..echarts_render_signal_v4 import render_strategy_group
+                        from 因子工程.测试文档.echarts_render_signal_v4 import render_strategy_group
 
                         stg_name_list_cfg = {"EntryFilters": {"select_count": 1, 'combination': 'and', 'items': []},
                                              'EntrySignals': {"select_count": 1, 'combination': 'or', 'items': []},

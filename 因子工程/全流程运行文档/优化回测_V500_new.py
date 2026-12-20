@@ -3082,7 +3082,7 @@ if __name__ == "__main__":
                 m_list=m_list,
             )
             # sys.path.append(rf'D:\nick01\stg_multi_factor_nick\因子工程')
-            from 因子工程.echarts_render_signal_v4 import render_strategy_group
+            from 因子工程.测试文档.echarts_render_signal_v4 import render_strategy_group
 
             mkdata = backtest_res_dict.pop("market_data")['market_data']
 

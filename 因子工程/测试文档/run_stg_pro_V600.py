@@ -1,14 +1,8 @@
-from typing import Dict, List, Tuple, Set, Union, Any, Optional
 import os
 import sys
 import traceback
-import numpy as np
-import pandas as pd
-import talib
 from datetime import datetime
 from loguru import logger
-
-from tqdm import tqdm
 
 # ==================== 强制底层库单线程，防止多进程死锁 ====================
 os.environ["NUMBA_NUM_THREADS"] = "1"
@@ -298,20 +292,25 @@ if __name__ == "__main__":
 
     all_params_entry_filters = {}
     all_params_exit_signals = {}
-    code_ids = ["GCmain","BTCmain","ETHmain","CLmain","DOGEmain", "SImain",  "HGmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain", "NQmain", "ESmain"][:4]
+    code_ids = ["GCmain","BTCmain",
+                # "ETHmain","CLmain","DOGEmain",
+                # "SImain",  "HGmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain",
+                # "NQmain", "ESmain"
+                ][1:]
+    m_list = [f"filter_pool", f"factor_pool_channel_V2_bzh", f"exit_pool_2"]
     m_list = [f"filter_pool", f"factor_pool_channel_V2_raw", f"exit_pool_2"]
 
 
-    MP_NUM_WORKERS = 8
+    MP_NUM_WORKERS = 4
     NS = 15
-    stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal-V600-11month-trailing_stop-long_short"
-    label_id = '20260801_20261125_4_1'
+    stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new"
+    label_id = '20260701_20261130'
 
 
-    if 1*0:
+    if 1:
         backtest_config = {
-            "transaction_cost": 0.0005,
-            "rf": 0.0005,
+            "transaction_cost": 0.0008,
+            "rf": 0.000,
             "jz_mode": "d",
             "start": '2026-04-01',
             "end": '2026-11-30',
@@ -319,10 +318,10 @@ if __name__ == "__main__":
             "base_time_inv": "15min",
         }
 
-        for is_nor in ["_nor","_inverse"]:
+        for is_nor in ["_nor","_inverse"][:1]:
             for code_id in code_ids:
-                signal_in_path = rf"{stg_path_dir}\ft_pool\过滤结果_{code_id}_15min_20260801_20261130.csv"
-                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter-V600-11month-long_short\ft_pool_end\过滤结果_{code_id}.csv"
+                signal_in_path = rf"{stg_path_dir}\ft_pool\过滤结果_{code_id}_15min_20260701_20261130.csv"
+                filter_in_path = rf"D:\策略dir\filter-V600-11month-both\ft_pool_end\过滤结果_{code_id}.csv"
                 save_path = rf"{stg_path_dir}\stg_results{is_nor}"
                 save_describe_path = rf"{stg_path_dir}\results_describe{is_nor}"
                 save_pool_path = rf"{stg_path_dir}\stg_results_new_pool{is_nor}"
@@ -331,12 +330,10 @@ if __name__ == "__main__":
                 os.makedirs(save_pool_path, exist_ok=True)
                 stg_save_path = rf"{save_path}\{code_id}_{label_id}_res_metrics.csv"
                 end_f_stg_save_path = rf'{save_pool_path}\{code_id}_{label_id}_res_metrics.csv'
-                for direction_type0 in ["short", "long", "both"][:]:
+                for direction_type0 in ["short", "long", "both"][-1:]:
                     print(direction_type0)
 
-
-
-                    if 1*0:
+                    if 1:
                         try:
                             all_metrics = run_single_stg_comb(code_id, signal_in_path, filter_in_path, backtest_config, MP_NUM_WORKERS, m_list=m_list,
                                                               signal_inv_list = ["15min"], is_nor=is_nor,direction_type=direction_type0)
@@ -411,7 +408,6 @@ if __name__ == "__main__":
 
                         if 1 * 0:
                             # from echarts_render_signal_v3 import render_strategy_group
-                            from ..echarts_render_signal_v4 import render_strategy_group
 
                             stg_name_list_cfg = {"EntryFilters": {"select_count": 1, 'combination': 'and', 'items': []},
                                                  'EntrySignals': {"select_count": 1, 'combination': 'or', 'items': []},
@@ -511,21 +507,21 @@ if __name__ == "__main__":
                             print(end_f_stg_save_path, "err!:all_df_list == 0",)
 
     if 1:
-        stg_path_dir = rf"C:\Users\T14p\Desktop\策略dir\signal-V600-11month-trailing_stop-both"
-        stg_path_dir = rf"C:\Users\T14p\Desktop\策略dir\signal-V600-11month-trailing_stop-long_short"
+
+        direction_type_list = ["short", "long", "both"][2:]
 
         backtest_config = {
             "transaction_cost": 0.0008,
-            "rf": 0.0008,
+            "rf": 0.0000,
             "jz_mode": "d",
-            "start": '2026-05-01',
+            "start": '2026-04-01',
             "end": '2026-11-30',
             "resample_rule": "1MS",
             "base_time_inv": "15min",
             "his_buff_days": 30,
             "population_size":800,
             "n_generations":200,
-            "stg_part_choose_cfg":[2,2,1,1],
+            "stg_part_choose_cfg":[1,2,1,1],
             "filter_top_n": 50,
             "filter_total_n": 300,
 
@@ -550,10 +546,11 @@ if __name__ == "__main__":
         ]
         }
         label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])
-        for is_nor in ["_nor","_inverse"]:
-            for code_id in code_ids:
-                signal_in_path = rf"{stg_path_dir}\ft_pool\过滤结果_{code_id}_15min_20260801_20261130.csv"
-                filter_in_path = rf"C:\Users\T14p\Desktop\策略dir\filter-V600-11month-long_short\ft_pool_end\过滤结果_{code_id}.csv"
+        for is_nor in ["_nor","_inverse"][-1:]:
+            for code_id in code_ids:#
+                signal_in_path = rf"{stg_path_dir}\ft_pool\过滤结果_{code_id}_15min_20260701_20261130.csv"
+                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\策略dir\filter-V600-11month-both\ft_pool_end\过滤结果_{code_id}.csv"
+                # filter_in_path = rf"D:\策略dir\filter-V600-11month-long_short\ft_pool_end\过滤结果_{code_id}.csv"
                 save_path = rf"{stg_path_dir}\stg_results{is_nor}"
                 save_describe_path = rf"{stg_path_dir}\results_describe{is_nor}"
                 save_pool_path = rf"{stg_path_dir}\stg_results_new_pool{is_nor}"
@@ -562,7 +559,7 @@ if __name__ == "__main__":
                 stg_save_path = rf"{save_path}\{code_id}_{label_id}_res_metrics.csv"
                 end_f_stg_save_path = rf'{save_pool_path}\{code_id}_{label_id}_res_metrics.csv'
 
-                for direction_type0 in ["short", "long", "both"][:2]:
+                for direction_type0 in direction_type_list:
                     symbol_save_opt_dir = rf"{stg_path_dir}\opt_stgs\{is_nor}_{code_id}_{direction_type0}_{label_id}"
                     os.makedirs(symbol_save_opt_dir, exist_ok=True)
                     backtest_config.update({"output_dir": symbol_save_opt_dir,})

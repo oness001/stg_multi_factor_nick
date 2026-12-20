@@ -15,13 +15,14 @@ os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
-# from filter_pool import *
-from factor_pool_channel_V2_raw import *
 
-# ==================== 全局参数字典 ====================
-all_params_entry_filters = {}
-all_params_exit_signals = {}
-all_params_exit_positions = {}
+from exit_pool_2 import *
+from exit_pool_2 import all_params_exit as all_params_exit_positions
+sys.path.append(rf"D:\nick01\stg_multi_factor_nick\因子工程")
+from 因子工程.全流程运行文档.优化回测_V600 import run_batch_single_stg
+# from 因子工程.全流程运行文档.优化回测_V600 import run_batch_single_stg
+
+
 
 # 配置日志
 logger.remove()
@@ -37,14 +38,23 @@ pd.set_option('display.unicode.east_asian_width', True)
 pd.set_option('expand_frame_repr', False)
 pd.set_option('display.float_format', lambda x: '%.4f' % x)
 
-from exit_pool_2 import *
-from exit_pool_2 import all_params_exit as all_params_exit_positions
-
-from 因子工程.全流程运行文档.优化回测_V500_new import run_batch_single_stg
-
-
 # ==================== 策略回测 ====================
 if True:
+    def is_false_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([False] * len(market_df))
+
+
+    def is_use_filter_exit(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([True] * len(market_df))
+
+
+    def is_use_filter_entry(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([False] * len(market_df))
+
+
+    def is_true_signal(market_df: pd.DataFrame, N1: int = 20) -> np.ndarray:
+        return np.array([True] * len(market_df))
+
 
     def get_market_data_path(code_id: str, frequency: str):
         MARKET_DATA_PATHS = {
@@ -255,6 +265,7 @@ def run_main_entry_long_or_short_or_both(filter_config):
     backtest_config =  filter_config.get("backtest_config")
     inv_list = filter_config["inv_list"]
     test_num = filter_config["test_num"]
+    WINDOWS_LABEL = filter_config["WINDOWS_LABEL"]
     if inv_list:
         TEST_SIGNALS = {
             _d: {k : [inv0+"+"+i for i in generate_signal_ids(k, v) for inv0 in inv_list  ] for k, v in _srcs.items()}
@@ -281,14 +292,16 @@ def run_main_entry_long_or_short_or_both(filter_config):
                 for exit_trail_func in _trail_exit:
                     if direction == "both":
                         if "long" in entry_signal:
-                            cl_str0 = "&".join(['is_true_signal',
+                            cl_str0 = "&".join(
+                                ['is_true_signal',
                              entry_signal,
                              entry_signal.replace("long","short"),
                              exit_trail_func,
                              direction
                              ])
                         elif "short" in entry_signal:
-                            cl_str0 = "&".join(['is_true_signal',
+                            cl_str0 = "&".join(
+                                ['is_true_signal',
                              entry_signal,
                              entry_signal.replace("short","long"),
                              exit_trail_func,
@@ -308,25 +321,30 @@ def run_main_entry_long_or_short_or_both(filter_config):
                     cl_list.append(cl_str0)
             else:
                 stg_signal_dict[(direction, signal_name)] = cl_list
+
     save_dir = filter_config.get('save_dir')
     os.makedirs(save_dir, exist_ok=True)
     os.makedirs(os.path.join(save_dir,"raw_base_ft",), exist_ok=True)
     os.makedirs(os.path.join(save_dir,"ft_pool",), exist_ok=True)
     for code_id in filter_config.get("code_ids"):
         for frequency0 in filter_config.get("frequencys"):
-            save_csv_path = os.path.join(save_dir,"raw_base_ft", f"{code_id}_{frequency0}.csv")
-            save_ft_csv_path = os.path.join(save_dir,"ft_pool", f"过滤结果_{code_id}_{frequency0}.csv")
+            save_csv_path = os.path.join(save_dir,"raw_base_ft", f"{code_id}_{frequency0}_{WINDOWS_LABEL}.csv")
+            save_ft_csv_path = os.path.join(save_dir,"ft_pool", f"过滤结果_{code_id}_{frequency0}_{WINDOWS_LABEL}.csv")
             for (dr,s_name) ,cl_list in stg_signal_dict.items():
+                # import gc
+                # gc.collect()
+                # logger.info(f"objects={len(gc.get_objects())}")
+
                 logger.info(rf"{code_id},{frequency0},{dr},{s_name},=={len(cl_list)}")
                 data_path = get_market_data_path(code_id,frequency0)
                 (_, _, _), all_metrics = run_batch_single_stg(
-                    code_id,
-                    {code_id:data_path},
-                    cl_list[int(-1*test_num):],
-                    backtest_config,
-                    m_list,
-                    cpu_n
-                    )
+                                        code_id,
+                                        {code_id:data_path},
+                                        cl_list[int(-1*test_num):],
+                                        backtest_config,
+                                        m_list,
+                                        cpu_n
+                                        )
                 metrics_df_all =  pd.DataFrame(all_metrics)
                 metrics_df = force_evaluate_signals(metrics_df_all, constraint_config, score_config)
                 metrics_df.to_csv(save_csv_path,mode="a",header= False if  os.path.exists(save_csv_path) else True ,index=False)
@@ -348,236 +366,94 @@ def run_main_entry_long_or_short_or_both(filter_config):
                 )
                 if group_best.empty:
                     continue
-                # print(group_best)
+                print(group_best.tail())
                 group_best.to_csv(save_ft_csv_path,mode="a",header= False if  os.path.exists(save_ft_csv_path) else True ,index=False)
-                # signal_window_metrics.append(group_best)
-                # input()
-                import gc
-                gc.collect()
-                logger.info(f"objects={len(gc.get_objects())}")
 
-
-def run_main_filter_long_or_short_or_both(filter_config):
-    cpu_n = filter_config.get("mp_num_workers")
-    m_list =  filter_config.get("m_list")
-    score_config =  filter_config.get("score_config")
-    constraint_config =  filter_config.get("constraint_config")
-
-    NS0 = 5
-    NS = 5
-
-    backtest_config =  filter_config.get("backtest_config")
-    inv_list = filter_config["inv_list"]
-    if inv_list:
-
-        TEST_SIGNALS = {
-            _d: {k : [inv0+"+"+i for i in generate_signal_ids(k, v) for inv0 in inv_list  ] for k, v in _srcs.items()}
-            for _d, _srcs in filter_config["test_signals"].items()
-        }
-
-    else:
-        TEST_SIGNALS = {
-            _direction: { s_func_name : [i for i in generate_signal_ids(s_func_name, s_func_cfg) ]  for s_func_name, s_func_cfg in signal_srcs.items()}
-            for _direction, signal_srcs in filter_config["test_signals"].items()
-        }
-
-    _trail_exit = []
-    # for func_name in filter_config["trail_exit"]:
-    #     if func_name in all_params_exit_positions.keys():
-    #         _trail_exit.extend(generate_signal_ids(func_name, all_params_exit_positions[func_name]))
-    #     else:
-    #         _trail_exit.append(func_name)
-    stg_signal_dict = {}
-    for direction, test_signals_dict in TEST_SIGNALS.items():
-        for signal_name, signal_id_list in test_signals_dict.items():
-            stg_signal_dict[(direction,signal_name)] = []
-            cl_list = []
-            for _signal in signal_id_list:
-                if len(_trail_exit):
-                    for exit_trail_func in _trail_exit:
-                        if direction == "both":
-                            cl_str0 = "&".join(
-                                [_signal,
-                                 "is_true_signal",
-                                 'is_false_signal',
-                                 exit_trail_func,
-                             direction
-                             ])
-
-                        elif direction in ["long","short"]:
-                            cl_str0 = "&".join(
-                                [_signal,
-                                 "is_true_signal",
-                                 'is_false_signal',
-                                 exit_trail_func,
-                             direction
-                             ])
-                        else:
-                            raise "direction -err!"
-                    cl_list.append(cl_str0)
-
-                else:
-                    if direction == "both":
-                        cl_str0 = "&".join(
-                            [_signal,
-                             "is_true_signal",
-                             'is_false_signal',
-                             "",
-                             direction
-                             ])
-
-                    elif direction in ["long", "short"]:
-                        cl_str0 = "&".join(
-                            [_signal,
-                             "is_true_signal",
-                             'is_false_signal',
-                             "",
-                             direction
-                             ])
-                    else:
-                        raise "direction -err!"
-                cl_list.append(cl_str0)
-
-            else:
-                stg_signal_dict[(direction, signal_name)] = cl_list
-
-    save_dir = filter_config.get('save_dir')
-    os.makedirs(save_dir, exist_ok=True)
-    os.makedirs(os.path.join(save_dir,"raw_base_ft",), exist_ok=True)
-    os.makedirs(os.path.join(save_dir,"ft_pool",), exist_ok=True)
-    os.makedirs(os.path.join(save_dir,"ft_pool_end",), exist_ok=True)
-    for code_id in filter_config.get("code_ids"):
-        save_ftend_csv_path = os.path.join(save_dir,"ft_pool_end", f"过滤结果_{code_id}.csv")
-        for frequency0 in filter_config.get("frequencys"):
-            save_csv_path = os.path.join(save_dir, "raw_base_ft", f"{code_id}_{frequency0}.csv")
-            save_ft_csv_path = os.path.join(save_dir, "ft_pool", f"过滤结果_{code_id}_{frequency0}.csv")
-
-            for (dr,s_name) ,cl_list in stg_signal_dict.items():
-                logger.info(rf"{code_id},{frequency0},{dr},{s_name},=={len(cl_list)}")
-                data_path = get_market_data_path(code_id,frequency0)
-                (_, _, _), all_metrics = run_batch_single_stg(
-                    code_id,
-                    {code_id:data_path},
-                    cl_list[:],
-                    backtest_config,
-                    m_list,
-                    cpu_n
-                    )
-                df_metrics = pd.DataFrame(all_metrics)
-                df = force_evaluate_signals(df_metrics, constraint_config, score_config)
-                df.to_csv(save_csv_path, mode="a", header=False if os.path.exists(save_csv_path) else True, index=False)
-                if df.empty:
-                    continue
-                df['策略名称'] = df['策略名称'].fillna('')
-                df = df[df['策略名称'] != ""].copy()
-
-                df["策略名称_raw"] = df['策略名称'].copy()
-                df['direction'] = df['策略名称_raw'].apply(lambda x: x.split("&")[-1]) if "direction" not in df.columns else df['direction']
-                df['f_name0'] = df['策略名称_raw'].apply(lambda x: (x.split("&")[0]).split("^")[0]) if "f_name0" not in df.columns else df['f_name0']
-                df['f_name_period'] = df['f_name0'].apply(lambda x: x.split("+")[0]) if "f_name_period" not in df.columns else df['f_name_period']
-                df['f_name_func'] = df['f_name0'].apply(lambda x: x.split("+")[1]) if "f_name_func" not in df.columns else df['f_name_func']
-
-                df = df.sort_values(['累计收益率%', 'f_name_period'], ascending=True)
-                all_df_list = []
-
-                for dr, df0 in df.groupby([ 'f_name_period', 'f_name0']):
-                    df00 = df0.tail(NS0)
-                    all_df_list.append(df00)
-
-                else:
-
-                    dfall = pd.concat(all_df_list)
-                    dfall = dfall.reset_index(drop=True)
-                    dfall['symbol'] = code_id
-                    dfall.to_csv(save_ft_csv_path, mode="a", header=False if os.path.exists(save_ft_csv_path) else True, index=False)
-                import gc
-                gc.collect()
-                logger.info(f"objects={len(gc.get_objects())}")
-        else:
-            dfall = pd.read_csv(save_ft_csv_path)
-
-            print("*" * 100)
-            print(rf"精细过滤！！！")
-            ls_list_all = []
-            for gg, df00 in dfall.groupby(['direction', 'f_name_period']):
-
-                print(df00.describe())
-                df = df.sort_values(['累计收益率%', 'calmar比率'], ascending=True)
-
-                con1 = df00['交易胜率%'] > df00['交易胜率%'].quantile(0.5)
-                con2 = df00['交易次数'] > df00['交易次数'].quantile(0.5)
-                ls_list = []
-                ls_list.append(df00[con1 & con2].tail(NS * 2))
-                ls_list.append(df00[con1 & ~con2].tail(NS))
-                ls_list.append(df00[~con1 & con2].tail(NS))
-
-                dfall0 = pd.concat(ls_list)
-                ls_list_all.append(dfall0)
-                print(dfall0.describe())
-            else:
-                dfall = pd.concat(ls_list_all)
-                print(dfall.describe())
-                print(save_ftend_csv_path, "done!")
-                dfall.to_csv(save_ftend_csv_path, mode="a", header=False if os.path.exists(save_ftend_csv_path) else True, index=False)
 
 
 
 if __name__ == "__main__":
-
+    from filter_pool import *
+    # from factor_pool_channel_V2_raw import *
+    from factor_pool_channel_V2_raw_look import *
+    sys.path.append(rf'D:\stg_multi_factor_nick\因子工程')
+    r_dir = r'因子工程.测试文档.'
+    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw_look", f"{r_dir}exit_pool_2"]
 
     test_signals = {
     "both": {
-        **right_direct_long,
-        **right_2madiff_long,
+        # **right_direct_long,
+        # **right_2madiff_long,
         },
-        # "long": {
-        #
-        # # **right_direct_long,
-        # # **right_2madiff_long,
-        #
-        #
-        # },
-        # "short": {
-        #
-        #     # **right_direct_short,
-        #     # **right_2madiff_short,
-        #
-        #
-        # },
+    "long": {
+
+        # **right_direct_real_long_test,
+        # **right_direct_exhaustion_long_test,
+        # **right_direct_adx_long_test,
+        **right_direct_rsi_long_test,
+
+
+        },
+      "short": {
+
+            # **right_direct_real_short_test,
+            # **right_direct_exhaustion_short_test,
+            # **right_direct_adx_short_test,
+            **right_direct_rsi_short_test,
+
+
+        },
     }
 
-
-    code_ids = [
-        # "ETHmain","DOGEmain",
-        "BTCmain", "GCmain","CLmain", "SImain",  "HGmain",
-        "NQmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain"][1:2]#"ESmain",
-    time_range = ("2026-8-01", "2026-11-25")
+    # test_signals = {
+        # "both": {
+        #     **MOM_long_dict,
+        #     **MOM_right_direct_long,
+        #     **MOM_left_direct_long,
+        # },
+    #     "long": {
+    #         **MOM_long_dict,
+    #         **MOM_right_direct_long,
+    #         **MOM_left_direct_long,
+    #     },
+    #     "short": {
+    #         **MOM_short_dict,
+    #         **MOM_right_direct_short,
+    #         **MOM_left_direct_short,
+    #     },
+    # }
+    code_ids = ["GCmain","CLmain",
+                "BTCmain",
+                "ETHmain",
+                "SImain", "HGmain",
+                "NQmain",
+                "ZSmain", "ZMmain", "ZLmain","DOGEmain", "ZWmain"][:1] #"ESmain",
+    time_range = ("2026-7-01", "2026-11-30")
 
     WINDOWS_LABEL = f"{pd.to_datetime(time_range[0],utc =True):%Y%m%d}_{pd.to_datetime(time_range[1],utc =True):%Y%m%d}"
-    sys.path.append(rf'D:\stg_multi_factor_nick\因子工程')
-    r_dir = r'因子工程.测试文档.'
-    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
 
     if 1:
         filter_config = {
             "backtest_config": {"fees": 0.0008, "transaction_cost": 0.0008, "rf": 0.00, "jz_mode": "d",
                                 "base_time_inv": "15min", "resample_rule": "1MS", "his_buff_days": 30,
                                 "start": time_range[0], "end": time_range[1]},
-            "mp_num_workers": 3,
+            "mp_num_workers": 15,
             "test_num": 0,
             "m_list": m_list,
             "code_ids": code_ids,
             "frequencys": ["15min"],
-            "inv_list": ["5min", "30min", "1h"][:1],
+            "inv_list": ["15min", "30min", "1h"][:1], #多周期信号
             "entry_filters": [],
             "entry_signals": [],
             "exit_signals": [],
-            "trail_exit": ["trailing_stop"],
+            "trail_exit": ["trailing_stop_profit_plus2"],
             "test_signals": test_signals,
+            "WINDOWS_LABEL": WINDOWS_LABEL,
 
             "constraint_config": [
                 {"name": "calmar比率", "threshold": 1, "direction": 1},
                 {"name": "交易次数", "threshold": 20, "direction": 1},
+                # {"name": "最大连续盈利次数", "threshold": 4, "direction": 1},
                 {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
                 {"name": "最大回撤%", "threshold": 15, "direction": -1},
                 {"name": "交易成本占比%", "threshold": 40, "direction": -1},
@@ -590,15 +466,15 @@ if __name__ == "__main__":
             "cluster_config": {"n_clusters": 8,
                                "max_clusters": 8,
                                "n_per_cluster": 3,
-                               "col_clusters": ["分段corr一阶", "交易次数", "均持天数", "交易胜率%", "ln盈亏比", "分段胜率%", "calmar比率", "最大连续盈利次数", "最大连续亏损次数",
+                               "col_clusters": ["分段corr一阶", "交易次数", "均持天数", "交易胜率%", "ln盈亏比",
+                                                "分段胜率%", "calmar比率", "最大连续盈利次数", "最大连续亏损次数",
                                                 "max_period_sum_rate"]},
         }
 
-        filter_config.update({"mp_num_workers": 8,
+        filter_config.update({"mp_num_workers": 14,
                               "trail_exit": ["trailing_stop_profit"],
                               })
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\signal-V3-11month-trailing_stop_profit"
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-l_s-test"
         os.makedirs(save_dir, exist_ok=True)
         filter_config.update({"save_dir": save_dir})
         run_main_entry_long_or_short_or_both(filter_config)
-

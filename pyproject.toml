@@ -33,4 +33,5 @@ dependencies = [
     # 其他项目内脚本依赖
     "Cython>=3.0",
     "brisk==0.1",
+    "ib-async[polars]>=3.1.0",
 ]

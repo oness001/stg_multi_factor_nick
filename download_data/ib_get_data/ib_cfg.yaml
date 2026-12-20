@@ -1,0 +1,95 @@
+cfgs:
+  name: "贵金属CTA策略运行_ibtws-pro"
+  test_mode: 0
+  print_log: 300
+  per_sleep_ms: 200
+  check_tick_time_s : 60
+  per_run_min_set : 1
+  tq_second : 3
+  channel_signal_name: "cta_signal_channel"
+  rds_cta_stg_log_name: "rds_cta_stg_log"
+  feishu_url: "https://open.larksuite.com/open-apis/bot/v2/hook/1300eb01-f5c4-45ff-93e2-979a34359e2e"
+  cl_cfg_path: "clustered_xauusdchoose_cl_N10-精选.csv"
+  log_cfg:
+    sink: D:\IB_CTA_SYS\CTA_data_run_sys\log
+    level: INFO  # 日志级别：DEBUG/INFO/WARNING/ERROR
+    rotation: "10 MB"
+#    colorize : 1
+
+
+  rds_cfg:
+    host: "47.83.140.255"
+    port: 6379
+    password: ""
+    decode_responses: 1
+
+  acc_config_ib:
+    host: "192.168.31.104"
+#    host: "47.83.140.255"
+    port: 7496
+    clientId: 6
+    timeout: 5
+    readonly: 0
+
+  stg_symbol_map:
+  #  XAGUSD: "SI2603-CME"
+    XAUUSD: "1OZ2602-CME"
+
+  data_cfg_ib:
+
+    1OZ2602:
+      contract_info:
+        symbol: "1OZ2602"
+        lastTradeDateOrContractMonth: "20260225"
+        secType: "FUT"
+        conId: 753716607
+        currency: "USD"
+        exchange: "COMEX"
+      ticker_sub:
+        maxsize: 120
+        log_inv_s: 1
+
+      kline_sub:
+        "15min":
+          durationStr: "10 D"
+          barSizeSetting: "15 mins"
+        "30min":
+          durationStr: "20 D"
+          barSizeSetting: "30 mins"
+
+
+    XAGUSD:
+
+      contract_info:
+        symbol: "XAGUSD"
+        secType: "CMDTY"
+        conId: 77124483
+        currency: "USD"
+        exchange: "SMART"
+      ticker_sub:
+        maxsize: 120
+        log_inv_s: 1
+      kline_sub:
+        "30min":
+          durationStr: "20 D"
+          barSizeSetting: "30 mins"
+        "1h":
+          durationStr: "60 D"
+          barSizeSetting: "1 hour"
+    XAUUSD:
+      contract_info:
+        symbol: "XAUUSD"
+        secType: "CMDTY"
+        conId: 69067924
+        currency: "USD"
+        exchange: "SMART"
+      ticker_sub:
+        maxsize: 120
+        log_inv_s: 1
+      kline_sub:
+        "30min":
+          durationStr: "20 D"
+          barSizeSetting: "30 mins"
+        "1h":
+          durationStr: "60 D"
+          barSizeSetting: "1 hour"
