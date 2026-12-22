@@ -38,15 +38,24 @@ pd.set_option('display.float_format', lambda x: '%.4f' % x)
 # ==================== 策略回测 ====================
 if True:
 
-    def get_market_data_path(code_id: str, frequency: str):
+
+
+    def get_market_data_path(frequency: str) -> str:
         MARKET_DATA_PATHS = {
             "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
             "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
             "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
             "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
-        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
-        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
+            "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
 
+            "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+            "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+            "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+            "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+            "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+            "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
+            "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
             "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
             "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
             "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
@@ -62,7 +71,7 @@ if True:
             "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
             "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
         }
-        return MARKET_DATA_PATHS[code_id]
+        return MARKET_DATA_PATHS
 
 
     def load_market_data(start: datetime, end: datetime, market_path: str, buffer_days: int) -> pd.DataFrame:
@@ -308,8 +317,8 @@ def run_main_filter_long_or_short_or_both(filter_config):
 
             for (dr,s_name) ,cl_list in stg_signal_dict.items():
                 logger.info(rf"{code_id},{frequency0},{dr},{s_name},=={len(cl_list)}")
-                data_path = get_market_data_path(code_id,frequency0)
-                # 【2026-12-15】基准周期跟随数据周期——原先写死 "15min", 换其他周期数据时被引擎防前视护栏拒绝
+                data_path_map = get_market_data_path(frequency0)
+                data_path = data_path_map.get(code_id)
                 bt_cfg = {**backtest_config, "base_time_inv": frequency0}
                 (_, _, _), all_metrics = run_batch_single_stg(
                                             code_id,
@@ -320,6 +329,7 @@ def run_main_filter_long_or_short_or_both(filter_config):
                                             cpu_n
                                             )
                 df_metrics = pd.DataFrame(all_metrics)
+                logger.info(f"\n{df_metrics.describe([0.1,0.5,0.9,0.95]).round(3)}")
                 df = force_evaluate_signals(df_metrics, constraint_config, score_config)
                 if df.empty:
                     logger.info(f"{code_id},{frequency0},{dr},{s_name}, empty: {save_csv_path} 不保存！")
@@ -381,6 +391,7 @@ if __name__ == "__main__":
     from factor_pool_channel_V2_raw import *
 
     code_ids = [
+        "DCE_jm",
         "UCmain",
         "USDCNH",
         "AUGCmain",
@@ -390,22 +401,22 @@ if __name__ == "__main__":
                 "SImain", "HGmain",
                 "NQmain",
                 "ZSmain", "ZMmain", "ZLmain", "DOGEmain", "ZWmain"][:1]  # "ESmain",
-
+    # ==================== 全部可调项(不要写死,改这里) ===================="D:\贵金属_data\merge_1min\AUGCmain_15min.csv"
+    frequency = "5min"
+    code_id = "DCE_jm"
     time_range = ("2026-5-01", "2026-11-30")
 
     WINDOWS_LABEL = f"{pd.to_datetime(time_range[0],utc =True):%Y%m%d}_{pd.to_datetime(time_range[1],utc =True):%Y%m%d}"
     r_dir = r''
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
-# ("    策略名称, 开始时间, 结束时间, 累计收益率 %, 年化收益率 %, 最大回撤 %, 最大回撤持续天数, 最大回撤修复天数, sharpe比率, sortino比率, calmar比率, 年化波动率 %, 日波动率 %, 持仓比率 %, 均持bars, "
-#  "交易次数, 均持天数, 分段corr一阶, 分段corr方向, max_period_sum_rate, 交易胜率 %, 盈亏比, ln盈亏比, 分段胜率 %, bar胜率 %, 最大连续盈利次数, 最大连续亏损次数, 交易成本占比 %,)
-# "
+
 
     if 1:
         test_signals = {
             "both": {
                 # **MOM_long_dict,
                 **MOM_right_direct_long,
-                **MOM_left_direct_long,
+                # **MOM_left_direct_long,
             },
             "long": {
                 # **MOM_long_dict,
@@ -424,18 +435,20 @@ if __name__ == "__main__":
 
             },
         }
+        save_dir = r"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611"
+        os.makedirs(save_dir, exist_ok=True)
         filter_config = {
-            "backtest_config": {"fees": 0.0000,
-                                "transaction_cost": 0.0000,
+            "backtest_config": {"fees": 0.0004,
+                                "transaction_cost": 0.0004,
                                 "rf": 0.00, "jz_mode": "d",
-                                "base_time_inv": "15min", "resample_rule": "1MS", "his_buff_days": 30,
+                                "base_time_inv": frequency, "resample_rule": "1MS", "his_buff_days": 30,
                                 "start": time_range[0], "end": time_range[1]},
             "mp_num_workers": 6,
             "test_num": 0,
             "m_list": m_list,
             "code_ids": code_ids,
-            "frequencys": ["15min"],
-            "inv_list": [ "15min","30min","1h"][:],
+            "frequencys": [frequency],
+            "inv_list": [ "15min","30min","1h"][1:],
             "entry_filters": [],
             "entry_signals": ["is_use_filter_entry"],
             "exit_signals": ["is_use_filter_exit"],
@@ -443,11 +456,12 @@ if __name__ == "__main__":
             "test_signals": test_signals,
 
             "constraint_config": [
-                {"name": "calmar比率", "threshold": 0.1, "direction": 1},
-                {"name": "交易次数", "threshold": 10, "direction": 1},
-                {"name": "最大连续盈利次数", "threshold": 4, "direction": 1},
+                {"name": "calmar比率", "threshold": 1, "direction": 1},
+                {"name": "交易次数", "threshold": 30, "direction": 1},
+                {"name":  "交易胜率%", "threshold": 45, "direction": 1},
+                {"name": "最大连续盈利次数", "threshold": 5, "direction": 1},
                 {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
-                {"name": "最大回撤%", "threshold": 10, "direction": -1},
+                {"name": "最大回撤%", "threshold": 12, "direction": -1},
                 {"name": "交易成本占比%", "threshold": 40, "direction": -1},
                 {"name": "max_period_sum_rate", "threshold": 75, "direction": -1},
             ],
@@ -466,8 +480,6 @@ if __name__ == "__main__":
 
         filter_config.update({"mp_num_workers": 10,})
 
-        # save_dir = r"D:\stg_multi_factor_nick\run_data_result\filter-V600-11month-long_short"
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\filter-V700-11month-l-s-both"
-        os.makedirs(save_dir, exist_ok=True)
+
         filter_config.update({"save_dir": save_dir})
         run_main_filter_long_or_short_or_both(filter_config)

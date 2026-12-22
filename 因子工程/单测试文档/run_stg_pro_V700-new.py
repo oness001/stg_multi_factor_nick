@@ -149,19 +149,22 @@ def filter_con(df0, is_nor,):
 
     return all_df_list
 
-
-def run_single_stg_comb(code_id, signal_in_path, filer_path, BACKTEST_CONFIG, MP_NUM_WORKERS=10, m_list=[],
-                        signal_inv_list = ["15min"],is_nor =True,direction_type = "long"):
-    frequency = BACKTEST_CONFIG.get('base_time_inv')
+def get_market_data_path( frequency: str) -> str:
     MARKET_DATA_PATHS = {
-
-        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
-        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
-        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
-
         "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
         "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
         "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
+        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
+        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+
+        "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+        "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+        "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+        "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+        "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+        "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
+        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
         "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
         "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
@@ -177,6 +180,12 @@ def run_single_stg_comb(code_id, signal_in_path, filer_path, BACKTEST_CONFIG, MP
         "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
         "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
     }
+    return MARKET_DATA_PATHS
+
+def run_single_stg_comb(code_id, signal_in_path, filer_path, BACKTEST_CONFIG, MP_NUM_WORKERS=10, m_list=[],
+                        signal_inv_list = ["15min"],is_nor =True,direction_type = "long"):
+    frequency = BACKTEST_CONFIG.get('base_time_inv')
+    MARKET_DATA_PATHS = get_market_data_path(frequency)
     df_ft = pd.read_csv(filer_path)
     df_stg = pd.read_csv(signal_in_path)
     df_ft['direction'] = df_ft['策略名称'].apply(lambda x: x.split("&")[-1])
@@ -232,29 +241,7 @@ def run_opt_stg_comb_diy(code_id,  ft_list,signal_list,exit_list,trail_list,
                         ,is_nor =True,direction_type = "long"):
     frequency = BACKTEST_CONFIG.get('base_time_inv')
 
-    MK =  {
-        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
-        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
-        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
-
-        "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
-            "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
-            "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
-            "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
-            "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
-            "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
-            "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
-            "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
-            "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
-            "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
-            "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
-            "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
-            "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
-            "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
-            "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
-            "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
-            "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
-        }
+    MK = get_market_data_path(frequency)
 
 
     print(f"ft_list: {len(ft_list)}")
@@ -321,11 +308,11 @@ if __name__ == "__main__":
     all_params_entry_filters = {}
     all_params_exit_signals = {}
     code_ids = [
-        "USDCNH",
-        "AUGCmain",
-
+        "DCE_jm",
             "BTCmain","GCmain",
                 "CLmain","DOGEmain","ETHmain",
+        # "USDCNH",
+        # "AUGCmain",
                 # "SImain",  "HGmain", "ZSmain", "ZMmain", "ZLmain", "ZWmain",
                 # "NQmain", "ESmain"
                 ][:1]
@@ -615,16 +602,16 @@ if __name__ == "__main__":
 
     if 1:
 
-        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_15min_2605-2611"
+        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611"
         label_id = '20260501_20261130'
-        stg_part_choose_cfg = [2,2,2,1]
+        stg_part_choose_cfg = [1,1,1,1]
         direction_type_list = ["short", "long", "both"][2:]
         backtest_config = {
-            "transaction_cost": 0.0003,
+            "transaction_cost": 0.001,
             "rf": 0.0000,
             "jz_mode": "d",
-            "start": '2026-04-01',
-            "end": '2026-12-19',
+            "start": '2026-05-01',
+            "end": '2026-11-30',
             "resample_rule": "1MS",
             "base_time_inv": base_time_inv,
             "his_buff_days": 30,
@@ -637,41 +624,52 @@ if __name__ == "__main__":
 
             "objectives_config" : [
             # {"name": "累计收益率%", "optimize": "max"},
-            {"name": "calmar比率", "optimize": "max"},
-            {"name": "段收益t值", "optimize": "max"},
-            {"name": "前后半一致比", "optimize": "max"},
-            {"name": "滚动正sharpe占比%", "optimize": "max"},
-            {"name": "最差段收益%", "optimize": "max"},
-            # {"name": "2026-11-01+累计收益率%", "optimize": "max"},
-            {"name": "2026-10-01+累计收益率%", "optimize": "max"},
-            {"name": "2026-07-01+累计收益率%", "optimize": "max"},
-            {"name": "2026-05-01+累计收益率%", "optimize": "max"},
-            {"name": "交易胜率%", "optimize": "max"},
             {"name": "最大回撤%", "optimize": "min"},
             {"name": "最大连续亏损次数", "optimize": "min"},
+
+            {"name": "calmar比率", "optimize": "max"},
+            {"name": "最差段收益%", "optimize": "max"},
+            {"name": "2026-11-01+累计收益率%", "optimize": "max"},
+            {"name": "2026-10-01+累计收益率%", "optimize": "max"},
+            {"name": "2026-05-01+累计收益率%", "optimize": "max"},
+            {"name": "段收益t值", "optimize": "max"},
+            {"name": "交易胜率%", "optimize": "max"},
+            {"name": "前后半一致比", "optimize": "max"},
+            {"name": "滚动正sharpe占比%", "optimize": "max"},
             # {"name": "交易次数", "optimize": "min"},
         ],
             "force_config" : [
-                    # {"name": "累计收益率%", "optimize": "max","num":5},
-                    # {"name": "交易胜率%", "optimize": "max","num":50},
-                    {"name": "calmar比率", "optimize": "max","num":1},
-                    {"name": "sortino比率", "optimize": "max","num":1},
-                    {"name": "最大连续盈利次数", "optimize": "max","num":3},
-                    {"name": "交易次数", "optimize": "max","num":10},
-                    {"name": "最大回撤%", "optimize": "min","num":5},
-                    {"name": "最大连续亏损次数", "optimize": "min","num":10},
+                    {"name": "累计收益率%", "optimize": "max","num":20},
+                    {"name": "交易胜率%", "optimize": "max","num":50},
+                    {"name": "calmar比率", "optimize": "max","num":3},
+                    {"name": "sortino比率", "optimize": "max","num":2.5},
+                    # {"name": "最大连续盈利次数", "optimize": "max","num":5},
+                    {"name": "交易次数", "optimize": "max","num":40},
+
+                    {"name": "最大回撤%", "optimize": "min","num":8},
+                    {"name": "最大连续亏损次数", "optimize": "min","num":7},
         ]
         }
 
-        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_newbest"
+        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_profit"
         for is_nor in ["_nor","_inverse"][-1:]:
-            for code_id in code_ids:#
-                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter-V700-11month-l-s-both\ft_pool_end\过滤结果_{code_id}.csv"
+            for code_id in code_ids:
+                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611\ft_pool_end\过滤结果_DCE_jm.csv"
                 df_ft = pd.read_csv(filter_in_path)
                 ft_list = filter_con(df_ft, is_nor)
+                ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
 
-                signal_in_path = rf"{stg_path_dir}\幸存者_both_{code_id}_15min_20260801_20261130_both.csv"
-                signal_in_path = rf"{stg_path_dir}\最终名单_both_USDCNH_15min_20260501_20261130_both.csv"
+                # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\f_signal_point_lab_DCE_jm_1h_2605-2611\最终名单_both_DCE_jm_1h_20260501_20261130_both.csv"
+                # df_ft = pd.read_csv(filter_in_path)
+                # ft_list =   df_ft['信号列'].apply(lambda x: "1h+"+str(x)).tolist()
+                # print(ft_list)
+                # exit()
+                # ft_list = filter_con(df_ft, is_nor)
+                # ft_list =   df_ft['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
+                # ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
+
+                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_5min_2605-2611\最终名单_DCE_jm_5min_5min_20260501_20261130_both_重筛v1.csv"
+                # signal_in_path = rf"{stg_path_dir}\最终名单_both_{code_id}_15min_20260501_20261130_both.csv"
                 df_signal = pd.read_csv(signal_in_path)
                 signal_list =   df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
                 exit_list =  df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x).replace("long","short")).tolist()
@@ -680,9 +678,114 @@ if __name__ == "__main__":
                 # df_signal = pd.read_csv(signal_in_path)
                 # exit_list =  df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x).replace("long","short")).tolist()
                 trail_list = []
-                for func_name in ['trailing_stop', 'trailing_stop_profit', 'trailing_stop_profit_pro', 'trailing_stop_profit_pro2', 'trailing_stop_profit_plus2',
-                                  'trailing_stop_profit_plus', 'trailing_stop_profit_by_trend1', 'trailing_stop_profit_by_trend2', 'trailing_stop_profit_trend_pro',
-                                  'trailing_stop_profit_sar_pro',][1:]:
+                for func_name in [
+                                # 'trailing_stop',
+                                  'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
+                                    # 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
+                                #     'trailing_stop_profit_by_trend1', 'trailing_stop_profit_by_trend2',
+                                #     'trailing_stop_profit_trend_pro', 'trailing_stop_profit_sar_pro',
+                                 ][:]:
+                    func_name = func_name.strip()  # 【2026-12-16】防手滑: 配置串带首尾空白时仍能正确匹配网格展开
+                    if func_name in all_params_exit.keys():
+                        trail_list.extend(generate_signal_ids(func_name, all_params_exit[func_name]))
+                    else:
+                        trail_list.append(func_name)
+
+
+                for direction_type0 in direction_type_list:
+                    symbol_save_opt_dir = rf"{stg_path_dir}\opt_stgs\{is_nor}_{code_id}_{direction_type0}_{label_id}"
+                    os.makedirs(symbol_save_opt_dir, exist_ok=True)
+                    backtest_config.update({"output_dir": symbol_save_opt_dir,})
+
+                    if 1:
+                        try:
+                            run_opt_stg_comb_diy(code_id,ft_list,signal_list,exit_list,trail_list, backtest_config, 10, m_list,is_nor, direction_type0)
+
+                        except Exception as e:
+                            print(traceback.format_exc())
+                            print(f"Failed on {code_id}")
+
+    if 1:
+
+        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611"
+        label_id = '20260501_20261130'
+        stg_part_choose_cfg = [1,2,2,1]
+        direction_type_list = ["short", "long", "both"][2:]
+        backtest_config = {
+            "transaction_cost": 0.001,
+            "rf": 0.0000,
+            "jz_mode": "d",
+            "start": '2026-05-01',
+            "end": '2026-11-30',
+            "resample_rule": "1MS",
+            "base_time_inv": base_time_inv,
+            "his_buff_days": 30,
+            "population_size":800,
+            "n_generations":200,
+            "stg_part_choose_cfg":stg_part_choose_cfg,
+            "filter_top_n": 50,
+            "filter_total_n": 300,
+            "sub_period_last_n": None,  # 【2026-12-17】月度组算全部月份(默认只留最近3个月=09/10/11)——objectives 引用了 2026-07-01 前缀键, 不开此项该键不存在会全员填惩罚
+
+            "objectives_config" : [
+            # {"name": "累计收益率%", "optimize": "max"},
+            {"name": "最大回撤%", "optimize": "min"},
+            {"name": "最大连续亏损次数", "optimize": "min"},
+
+            {"name": "calmar比率", "optimize": "max"},
+            {"name": "最差段收益%", "optimize": "max"},
+            {"name": "2026-11-01+累计收益率%", "optimize": "max"},
+            {"name": "2026-10-01+累计收益率%", "optimize": "max"},
+            {"name": "2026-05-01+累计收益率%", "optimize": "max"},
+            {"name": "段收益t值", "optimize": "max"},
+            {"name": "交易胜率%", "optimize": "max"},
+            {"name": "前后半一致比", "optimize": "max"},
+            {"name": "滚动正sharpe占比%", "optimize": "max"},
+            # {"name": "交易次数", "optimize": "min"},
+        ],
+            "force_config" : [
+                    {"name": "累计收益率%", "optimize": "max","num":20},
+                    {"name": "交易胜率%", "optimize": "max","num":50},
+                    {"name": "calmar比率", "optimize": "max","num":3},
+                    {"name": "sortino比率", "optimize": "max","num":2.5},
+                    # {"name": "最大连续盈利次数", "optimize": "max","num":5},
+                    {"name": "交易次数", "optimize": "max","num":40},
+                    {"name": "最大回撤%", "optimize": "min","num":6},
+                    {"name": "最大连续亏损次数", "optimize": "min","num":7},
+        ]
+        }
+
+        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_profit"
+        for is_nor in ["_nor","_inverse"][-1:]:
+            for code_id in code_ids:#
+                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611\ft_pool_end\过滤结果_DCE_jm.csv"
+                df_ft = pd.read_csv(filter_in_path)
+                ft_list = filter_con(df_ft, is_nor)
+                ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
+
+                # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\f_signal_point_lab_DCE_jm_1h_2605-2611\最终名单_both_DCE_jm_1h_20260501_20261130_both.csv"
+                # ft_list = filter_con(df_ft, is_nor)
+                # ft_list =   df_ft['信号列'].apply(lambda x: "1h+"+str(x)).tolist()
+                # print(ft_list)
+                # exit()
+
+                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_5min_2605-2611\最终名单_DCE_jm_5min_5min_20260501_20261130_both_重筛v1.csv"
+                # signal_in_path = rf"{stg_path_dir}\最终名单_both_{code_id}_15min_20260501_20261130_both.csv"
+                df_signal = pd.read_csv(signal_in_path)
+                signal_list =   df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
+                exit_list =  df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x).replace("long","short")).tolist()
+
+                # signal_in_path = rf"{stg_path_dir}\最终名单_short_GCmain_15min_20260801_20261130_both.csv"
+                # df_signal = pd.read_csv(signal_in_path)
+                # exit_list =  df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x).replace("long","short")).tolist()
+                trail_list = []
+                for func_name in [
+                                # 'trailing_stop',
+                                  'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
+                                    # 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
+                                #     'trailing_stop_profit_by_trend1', 'trailing_stop_profit_by_trend2',
+                                #     'trailing_stop_profit_trend_pro', 'trailing_stop_profit_sar_pro',
+                                 ][:]:
                     func_name = func_name.strip()  # 【2026-12-16】防手滑: 配置串带首尾空白时仍能正确匹配网格展开
                     if func_name in all_params_exit.keys():
                         trail_list.extend(generate_signal_ids(func_name, all_params_exit[func_name]))

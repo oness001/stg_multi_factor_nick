@@ -65,6 +65,13 @@ def get_market_data_path(code_id: str, frequency: str) -> str:
         "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
         "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
 
+        "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+        "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+        "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+        "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+        "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+        "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
         "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
         "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
         "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
@@ -742,7 +749,8 @@ def reselect(config: dict):
                                  "N20均值净%", "N30均值净%", "单笔夏普", "标准差%",
                                  "最大单笔净%", "最小单笔净%", "分块一致", "衰减差%"]
                      if c in final_df.columns]
-        logger.info(f"\n{final_df[show_cols].head(40).to_string(index=False)}")
+        final_df0 = final_df[show_cols].sort_values(["方向",  "均值净%"])
+        logger.info(f"\n{final_df0.to_string(index=False)}")
     return final_df
 
 
@@ -754,13 +762,24 @@ def generate_signal_ids_from(factor_ns, signal_name: str, signal_params_config: 
     return generate_signal_ids(signal_name, signal_params_config)
 
 
+# "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+# "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+# "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+# "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+# "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+# "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
 # ==================== 全部可调项(不要写死,改这里) ===================="D:\贵金属_data\merge_1min\AUGCmain_15min.csv"
+frequency= "15min"
+code_id = "DCE_jm"
+save_dir= rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_{code_id}_{frequency}_2605-2611"
+os.makedirs(save_dir, exist_ok=True)
 CONFIG = {
     # ---- 品种与窗口 ----
-    "code_id": "UCmain", #"AUGCmain",                       # 只测黄金
-    "frequency": "15min",
+    "code_id": code_id, #"AUGCmain",                       # 只测黄金
+    "frequency": "5min",
     "time_range": ("2026-05-01", "2026-11-30"),
-    "save_dir": r"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_15min_2605-2611",
+    "save_dir": save_dir,
     "his_buff_days": 30,                       # 指标预热缓冲
     # ---- basedata ----
     "n_set": [ 20, 30, 40, 50, 60],             # 前瞻窗口集合
@@ -768,7 +787,7 @@ CONFIG = {
     "atr_period": 30,
     "use_cache": True,                         # basedata 缓存,改 n_set/窗口后自动重算
     # ---- 统计口径 ----
-    "round_trip_cost": 0.0001,                 # taker 双边,与现有回测一致
+    "round_trip_cost": 0.0008,                 # taker 双边,与现有回测一致
     "train_ratio": 0.7,                        # 切分仅产出前后一致性验证列(主指标为全期口径)
     "n_blocks": 10,                            # 分块一致性块数
     "pair_mode": "both",                  # both=同参数多空配对(池需有 _short 函数) / long_only / short_only
@@ -783,23 +802,23 @@ CONFIG = {
     "log_every": 1000,
     # ---- 终选规则(强制) + 聚类(参考 run_entris 的 force_evaluate/cluster 骨架) ----
 
-    # "reselect_from": r"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_15min_2605-2611\信号点统计_USDCNH_15min_20260501_20261130_both.csv",
+    # "reselect_from": rf"{save_dir}\信号点统计_{code_id}_{frequency}_20260501_20261130_both.csv",
     # "reselect_label": "v1",     # 可选, 区分多轮重筛
     "select": {
-        "mean_net_min": 0.002,                          # 均值净% > 万分之五(列单位为%,0.05=0.05%)
-        "win_rate_min": 40.0,                          # 胜率% > 40
-        "horizon_cols": ["N30均值净%", "N40均值净%"],   # 持有期死要求列(需加 N10/N40/N50 自行增列)
-        "horizon_min": 0.002,                           # 各持有期列同样 > 万分之五
-        "n_min": 20,                                   # 交易笔数 ≥ 20(全期口径 n_全期)
+        "mean_net_min": 0.1,                          # 均值净% > 万分之五(列单位为%,0.05=0.05%)
+        "horizon_cols": ["N20均值净%","N30均值净%", "N40均值净%"],   # 持有期死要求列(需加 N10/N40/N50 自行增列)
+        "horizon_min": 0.1,                           # 各持有期列同样 > 万分之五
+        "win_rate_min": 50.0,                          # 胜率% > 40
+        "n_min":80,                                   # 交易笔数 ≥ 20(全期口径 n_全期)
         "score_config": {"均值净%": 1 /5,              # score:收益性
                          "单笔夏普": 1 / 5,            #       稳定性
                          "分块一致": 1 / 5,
                          "胜率%":1/5,
                          "最小单笔净%":1/5,
     },
-        "n_clusters": 5,                               # 聚类组数(自动收缩到唯一样本数)
-        "max_clusters": 5,                             # 按组内score均值入选的组数上限
-        "per_cluster_top": 2,                          # 每组按 score 取前 3 → ≈15 名
+        "n_clusters": 7,                               # 聚类组数(自动收缩到唯一样本数)
+        "max_clusters": 6,                             # 按组内score均值入选的组数上限
+        "per_cluster_top":2 ,                          # 每组按 score 取前 3 → ≈15 名
         "cluster_cols": ["n_train", "标准差%", "胜率%",
                          "单笔夏普", "MFE均值%", "MAE均值%",
                          "最小单笔净%", "分块一致", "重叠度"],   # 行为画像列(仅保留全有限列)

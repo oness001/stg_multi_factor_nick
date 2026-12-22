@@ -1295,7 +1295,7 @@ def run_batch_single_stg(code_id, market_data_paths, all_stg_str_name_list, back
         if '累计收益率%' in results_df.columns:
             results_df = results_df.sort_values('累计收益率%', ascending=False).reset_index(drop=True)
             logger.info(f"批量回测完成！成功回测 {len(all_metrics)} 个策略")
-            logger.info(f"最佳策略: {results_df.iloc[0]['策略名称']} (收益率: {results_df.iloc[0]['累计收益率%']:.2f}%)")
+            logger.info(f"最佳策略: {results_df.iloc[0]['策略名称']} (收益率: {results_df.iloc[0]['累计收益率%']:.2f}%  -- 卡玛比: {results_df.iloc[0]['sharpe比率']:.2f}%)")
     else:
         logger.info(f"批量回测完成！err回测 {len(all_metrics)} 个策略")
 

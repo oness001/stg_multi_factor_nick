@@ -681,10 +681,11 @@ def test_tiger_interface( period = '15min', config={}):
 
 
     for symbol in all_code_ids:
+
         print(symbol,period)
         os.makedirs(fr"{base_dir}\comex_{period}", exist_ok=True)
         save_path = rf"{base_dir}\comex_{period}\comex_{symbol}_{period}.csv"
-
+        continue
         # 从现在开始
         alldf00 = gethisdata(tiger, symbol, period, end_date,None)
 
@@ -695,7 +696,8 @@ def test_tiger_interface( period = '15min', config={}):
         alldf_local = alldf_local[alldf_local['open'] != "open"]
         alldf_local = alldf_local[alldf_local['candle_begin_time'] != "candle_begin_time"]
         alldf_local['candle_begin_time'] = pd.to_datetime(alldf_local['candle_begin_time'], utc=True)
-        
+
+
         alldf_local = alldf_local[alldf_local['open'] != "open"]
         alldf_local = alldf_local[alldf_local['candle_begin_time'] != "candle_begin_time"]
         alldf_local['candle_begin_time'] = pd.to_datetime(alldf_local['candle_begin_time'], utc=True)
@@ -709,6 +711,33 @@ def test_tiger_interface( period = '15min', config={}):
         print(alldf_local.head(3))
         print(alldf_local.tail(3))
         alldf_local.to_csv(save_path,mode='w')
+    else:
+        # save_path = rf"{base_dir}\comex_{period}\comex_{symbol}_{period}.csv"
+
+        alldf_local = pd.read_csv(save_path)
+        alldf_local = alldf_local[alldf_local['open'] != "open"]
+        alldf_local = alldf_local[alldf_local['candle_begin_time'] != "candle_begin_time"]
+
+        alldf_local['candle_begin_time'] = pd.to_datetime(alldf_local['candle_begin_time'], utc=True)
+        alldf_local.sort_values('candle_begin_time', inplace=True)
+
+        alldf_local = alldf_local.resample(rule=period, on='candle_begin_time', label='left').agg(
+            {
+                "open": "first",
+                "high": "max",
+                "low": "min",
+                "close": "last",
+                "volume": "sum",
+            }
+        ).reset_index(drop=False)
+        alldf_local.dropna(subset=["close"], inplace=True)
+        alldf_local.sort_values('candle_begin_time', inplace=True)
+
+        alldf_local.reset_index(drop=True, inplace=True)
+        print(alldf_local.head(3))
+        print(alldf_local.tail(3))
+        alldf_local.to_csv(save_path,mode='w')
+
 
 
 
@@ -740,7 +769,7 @@ if __name__ == "__main__":
 
 
 
-    for inv in ["5min","15min", "30min", "60min",  "1min", ][:2]:
+    for inv in ["5min","15min", "30min", "60min",  "1min", ][2:4]:
         test_tiger_interface(period=inv, config=config)
 
     exit()

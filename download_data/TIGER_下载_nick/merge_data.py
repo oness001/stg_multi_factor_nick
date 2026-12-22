@@ -13,9 +13,9 @@ symbol_name = f'AGSI{is_use_hl_name}main'
 A_leg = "D:\贵金属_data\comex_1min\comex_SImain_1min.csv"
 B_leg = "D:\stg_multi_factor_nick\download_data\SHFE_ag_1min.csv"
 
-# symbol_name = f'AUGC{is_use_hl_name}main'
-# A_leg = "D:\贵金属_data\comex_1min\comex_GCmain_1min.csv"
-# B_leg = "D:\stg_multi_factor_nick\download_data\SHFE_au_1min.csv"
+symbol_name = f'AUGC{is_use_hl_name}main'
+A_leg = "D:\贵金属_data\comex_1min\comex_GCmain_1min.csv"
+B_leg = "D:\stg_multi_factor_nick\download_data\SHFE_au_1min.csv"
 
 
 
@@ -48,17 +48,16 @@ dfm['candle_begin_time'] = pd.to_datetime(dfm['candle_begin_time'],utc=True)
 dfm = dfm.drop_duplicates(subset='candle_begin_time', keep='last')
 dfm = dfm.sort_values(by=['candle_begin_time'], ascending=True)
 print(dfm.tail())
-
+# con_s = dfm["candle_begin_time"].diff(1) >pd.Timedelta("10min")
+# print(dfm[con_s|con_s.shift(-1)])
 
 dfs = pd.read_csv(B_leg)
-# dfs['candle_begin_time'] = pd.to_datetime(dfs['candle_begin_time'],utc=True)
-dfs['candle_end_time'] = pd.to_datetime(dfs['datetime_nano']/1000000,unit='ms',utc=True)
-dfs['candle_begin_time'] = pd.to_datetime(dfs['datetime_nano']/1000000,unit='ms',utc=True)-pd.Timedelta('1min')
+dfs['candle_begin_time'] = pd.to_datetime(dfs['candle_begin_time'],utc=True)
 dfs = dfs.drop_duplicates(subset='candle_begin_time', keep='last')
 dfs = dfs.sort_values(by=['candle_begin_time'], ascending=True)
-close_hms = ['02:14','03:29', '06:59', '18:29']
-hm = dfs['candle_begin_time'].dt.strftime('%H:%M')
-dfs = dfs[~hm.isin(close_hms)].copy()
+# close_hms = ['02:14','03:29', '06:59', '18:29']
+# hm = dfs['candle_begin_time'].dt.strftime('%H:%M')
+# dfs = dfs[~hm.isin(close_hms)].copy()
 
 # dfs.loc[hm.isin(close_hms), ['open','high','low','close','volume']] = np.nan
 # dfs = dfs.dropna()
@@ -109,19 +108,20 @@ df['high'] = df[['close','open']].max(axis=1)
 df['low'] = df[['close','open']].min(axis=1)
 df['volume'] = df[['volume_m','volume_s']].min(axis=1)
 
-close_hms = ['02:14','03:29', '06:59', '18:29']
-hm = df['candle_begin_time'].dt.strftime('%H:%M')
-df.loc[hm.isin(close_hms), ['open','high','low','close','volume']] = np.nan
+# close_hms = ['02:14','03:29', '06:59', '18:29']
+# hm = df['candle_begin_time'].dt.strftime('%H:%M')
+# df.loc[hm.isin(close_hms), ['open','high','low','close','volume']] = np.nan
 # df = df.ffill()
 df = df.dropna()
 
-print(df[hm.isin(close_hms)])
 df = df[['candle_begin_time','open','high',"low","close","volume",'close_uc','close_m','close_s']].reset_index(drop=True)
 # df['candle_end_time'] = pd.to_datetime(df['candle_begin_time'],utc=True).shift(-1)
 df = df.drop_duplicates(subset='candle_begin_time', keep='first')
 df = df.dropna()
 print(df.tail())
 print(s_path)
+con_s = df["candle_begin_time"].diff(1) >pd.Timedelta("10min")
+print(df[con_s|con_s.shift(-1)])
 df.to_csv(s_path)
 exit()
 

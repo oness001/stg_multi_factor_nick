@@ -1881,6 +1881,38 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         logger.error(f"优化过程出错: {e}")
         logger.error(traceback.format_exc())
 
+def get_market_data_path( frequency: str) -> str:
+    MARKET_DATA_PATHS = {
+        "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
+        "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
+        "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
+        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
+        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+
+        "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+        "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+        "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+        "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+        "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+        "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
+        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
+        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
+        "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
+        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
+        "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
+        "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
+        "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
+        "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
+        "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
+        "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
+        "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
+        "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
+        "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
+        "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
+        "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
+    }
+    return MARKET_DATA_PATHS
 
 # ==================== 总入口 ====================
 def run_main(config: dict):
@@ -1908,26 +1940,7 @@ def run_main(config: dict):
 
     # 按模板生成行情数据路径（保持原脚本模板：D:\贵金属_data\comex_{symbol}_{frequency}.csv）
     frequency = config['frequency']
-    MK = {
-
-        "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
-        "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
-        "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
-        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
-        "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
-        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
-        "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
-        "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
-        "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
-        "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
-        "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
-        "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
-        "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
-        "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
-        "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
-        "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
-        "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
-    }
+    MK = get_market_data_path( frequency)
     config["mk_data_paths"] =MK
     for code_id in config["code_ids"]:
         for direction in config["directions"]:
@@ -1936,20 +1949,21 @@ def run_main(config: dict):
 
 if __name__ == "__main__":
 
-    code_ids = ["GCmain", "BTCmain","ETHmain","CLmain",
+    code_ids = ["DCE_jm",
+                "GCmain", "BTCmain","ETHmain","CLmain",
                 "DOGEmain","SImain",  "HGmain", "NQmain",
                 "ZLmain", "ZWmain", "ZSmain", "ZMmain",
-                ][:2]
+                ][:1]
 
     if 1:
-        frequency = "5min"
+        frequency = "15min"
         backtest_config = {
-            "transaction_cost": 0.0008*2,  # 单边交易成本
+            "transaction_cost": 0.001,  # 单边交易成本
             "rf": 0.00,  # 无风险利率
             "jz_mode": "d",  # 净值模式
             "resample_rule": "1MS",  # 重采样规则
-            "start": datetime(2026, 6, 1, ),
-            "end": datetime(2026, 12, 12, ),
+            "start": datetime(2026, 4, 1, ),
+            "end": datetime(2026, 12, 18, ),
         }
         s_label = "all"
         sys.path.append(rf"D:\stg_multi_factor_nick")  # 【修复】包式导入 因子工程.单测试文档.* 需要项目根目录在 sys.path
@@ -1993,40 +2007,58 @@ if __name__ == "__main__":
             #  '2026-11-01+交易成本占比%']
 
                 "objectives_config": [
-                                    {'name': '2026-12-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
-                                    {'name': 'per_cm', 'direction': -1, 'weight': 2.0},
+                                    {'name': '2026-12-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    {'name': '2026-11-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
+                                    {'name': '2026-04-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    {'name': '2026-12-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    {'name': '2026-11-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    {'name': '2026-05-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    {'name': '2026-04-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    {'name': 'per_cm', 'direction': -1, 'weight': 1.0},
+                                    {'name': 'calmar_ratio', 'direction': -1, 'weight': 1.0},
                                     {'name': '最大回撤%', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
-                                    {'name': 'calmar比率', 'direction': -1, 'weight': 1.0},
-                                    {'name': '段收益t值', 'direction': -1, 'weight': 1.0},
+                                    {'name': 'max_drawdown', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
                                     {'name': '最大连续亏损次数', 'direction': 1, 'weight': 1.0},  # 评分
+
+                                    # {'name': '2026-05-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
+                                    # {'name': '2026-09-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-08-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-07-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-06-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+
+                                    # {'name': '2026-10-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-09-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-08-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-07-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    # {'name': '2026-06-01+最大回撤%', 'direction': 1, 'weight': 1.0},       # 评分
+                                    # {'name': 'calmar比率', 'direction': -1, 'weight': 1.0},
+                                    # {'name': '2026-11-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
+                                    # {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
+                                    # {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
+                                    # {'name': '段收益t值', 'direction': -1, 'weight': 1.0},
                                     # {'name': '前后半一致比', 'direction': -1, 'weight': 1.0},
                                     # {'name': '滚动正sharpe占比%', 'direction': -1, 'weight': 1.0},
                                     # {'name': 'sharpe比率', 'direction': -1, 'weight': 2.0},       # 评分
                                     # {'name': 'max_period_sum_rate', 'direction': 1, 'weight': 1.0},  # 评分
-                                    # {'name': '2026-11-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
                                     # {'name': '2026-11-01+交易胜率%', 'direction': -1, 'weight': 1.0},  # 评分
-                                    # {'name': '2026-10-01+累计收益率%', 'direction': -1, 'weight': 2.0},       # 评分
                                     # {'name': '2026-10-01+交易次数', 'direction': -1, 'weight': 1.0},  # 评分
-                                    # {'name': '2026-07-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
                                     # {'name': '2026-05-01+累计收益率%', 'direction': -1, 'weight': 1.0},       # 评分
 
-                                    # {'name': 'avg_correlation', 'direction': 1, 'weight': 1.0},  # 最小化净值相关性
-                                    # {'name': 'avg_pos_correlation', 'direction': 1, 'weight': 1.0},  # 最小化持仓相关性
 
             ],
 
             # 本次运行的品种 ×
             'save_cfg': {'save_n': 3,
-                         # 【修复】键必须用 4 位年（生成列为 2026-09-01+累计收益率%），原先 2 位年 '26-09-01+...' 永远匹配不上，硬过滤静默失效
                          "save_filter_list": [
-                                               ('2026-10-01+累计收益率%', -1.51),
-                                               ('2026-11-01+累计收益率%', -1.51),
+                                               ('2026-10-01+累计收益率%', -0.51),
+                                               ('2026-11-01+累计收益率%', -0.51),
                                                # ('2026-12-01+累计收益率%', -1.51),
                                                ('段收益t值', 1.5),
                                                ('前后半一致比', 0.1),
                                                ('滚动正sharpe占比%', 55.0),
-                                               ('撤最优段后收益%', -4.0),
-                                               ('最差段收益%', -15.0),
+                                               ('撤最优段后收益%', 1.0),
+                                               ('最差段收益%', -5.0),
                                                ],
                          "long_save_list": ["交易胜率%",'total_return','sortino比率',
                                             'calmar_ratio', 'sharpe_ratio', 'per_cm',
@@ -2057,28 +2089,19 @@ if __name__ == "__main__":
             # f"{r_dir}factor_pool_channel_V2_bzh",
         ]
 
-        config = {**config, **{"directions": ["both", "long", "short"][:1],
-                               "num_processes": 0,
-                               "look_in_dir": [
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V700-11month-trailing_stop_profit_trend_pro-both-test\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_1_1_1\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_2606-2611\opt_stgs\_inverse_GCmain_both_1_2_2_1_newbest\raw_evaluation_cache_filter.csv",
-                                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_2606-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\raw_evaluation_cache_filter.csv",
-                                   fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_5min_2608-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\raw_evaluation_cache_filter.csv",
-                               ],
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果new",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_2_2_1\二次组合策略结果",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_1_1_1\二次组合策略结果",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\二次组合策略结果",
-                               # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_2606-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\二次组合策略结果",
-                               "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_5min_2608-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\二次组合策略结果",
+        config = {**config,
+                  **{"directions": ["both", "long", "short"][:1],
+               "num_processes": 10,
+               "look_in_dir": [
+                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
+                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
+                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
+                   # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V700-11month-trailing_stop_profit_trend_pro-both-test\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
+                   # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_GCmain_5min_2605-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\raw_evaluation_cache_filter.csv",
+                   fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611\opt_stgs\_inverse_GCmain_both_1_2_2_1_profit\raw_evaluation_cache_filter.csv",
+               ],
+
+               "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611\opt_stgs\_inverse_DCE_jm_both_1_2_2_1_profit\二次组合策略结果",
                                }}
         run_main(config)
         exit()

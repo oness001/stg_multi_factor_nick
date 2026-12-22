@@ -268,6 +268,8 @@ if True:
                 res_df_all.to_csv(self.save_raw_path, index=False, mode='a', header=not os.path.exists(self.save_raw_path))
                 if self.n_gen % 20 == 0:
                     logger.info(f"保存了 {len(result_all)} 行原始指标数据{self.save_raw_path}")
+            else:
+                logger.warning(rf"{result_all}is empty.")
 
             out["F"] = np.nan_to_num(F, nan=999.0)
             out["G"] = np.nan_to_num(G, nan=999.0)
@@ -1857,6 +1859,38 @@ def main(config: dict, code_id: str = "CLmain", direction: str = 'long'):
         logger.error(f"优化过程出错: {e}")
         logger.error(traceback.format_exc())
 
+def get_market_data_path( frequency: str) -> str:
+    MARKET_DATA_PATHS = {
+        "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
+        "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
+        "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
+        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
+        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+
+        "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
+        "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
+        "DCE_a": rf"D:\贵金属_data\dec_{frequency}\DCE_a_{frequency}.csv",
+        "DCE_b": rf"D:\贵金属_data\dec_{frequency}\DCE_b_{frequency}.csv",
+        "DCE_m": rf"D:\贵金属_data\dec_{frequency}\DCE_m_{frequency}.csv",
+        "DCE_p": rf"D:\贵金属_data\dec_{frequency}\DCE_p_{frequency}.csv",
+
+        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
+        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
+        "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
+        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
+        "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
+        "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
+        "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
+        "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
+        "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
+        "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
+        "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
+        "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
+        "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
+        "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
+        "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
+    }
+    return MARKET_DATA_PATHS
 
 # ==================== 总入口 ====================
 def run_main(config: dict):
@@ -1884,29 +1918,7 @@ def run_main(config: dict):
 
     # 按模板生成行情数据路径（保持原脚本模板：D:\贵金属_data\comex_{symbol}_{frequency}.csv）
     frequency = config['frequency']
-    MK = {
-        "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
-        "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
-        "UCmain": rf"D:\贵金属_data\comex_{frequency}\comex_UCmain_{frequency}.csv",
-
-        "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
-        "BTCmain": rf"D:\贵金属_data\comex_{frequency}\BTCmain_{frequency}.csv",
-        "ETHmain": rf"D:\贵金属_data\comex_{frequency}\ETHmain_{frequency}.csv",
-        "GCmain": rf"D:\贵金属_data\comex_{frequency}\comex_GCmain_{frequency}.csv",
-        "SImain": rf"D:\贵金属_data\comex_{frequency}\comex_SImain_{frequency}.csv",
-        "CLmain": rf"D:\贵金属_data\comex_{frequency}\comex_CLmain_{frequency}.csv",
-        "HGmain": rf"D:\贵金属_data\comex_{frequency}\comex_HGmain_{frequency}.csv",
-        "ZSmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZSmain_{frequency}.csv",
-        "ZLmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZLmain_{frequency}.csv",
-        "ZMmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZMmain_{frequency}.csv",
-        "ZWmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZWmain_{frequency}.csv",
-        "ZRmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZRmain_{frequency}.csv",
-        "ZCmain": rf"D:\贵金属_data\comex_{frequency}\comex_ZCmain_{frequency}.csv",
-        "HSImain": rf"D:\贵金属_data\comex_{frequency}\comex_HSImain_{frequency}.csv",
-        "HTImain": rf"D:\贵金属_data\comex_{frequency}\comex_HTImain_{frequency}.csv",
-        "ESmain": rf"D:\贵金属_data\comex_{frequency}\comex_ESmain_{frequency}.csv",
-        "NQmain": rf"D:\贵金属_data\comex_{frequency}\comex_NQmain_{frequency}.csv",
-    }
+    MK = get_market_data_path( frequency)
     config["mk_data_paths"] =MK
     for code_id in config["code_ids"]:
         for direction in config["directions"]:
@@ -1916,6 +1928,7 @@ def run_main(config: dict):
 if __name__ == "__main__":
 
     code_ids = [
+        "UCmain",
         "USDCNH",
         "AUGCmain",
         "GCmain", "BTCmain","ETHmain","CLmain","DOGEmain","SImain",  "HGmain", "NQmain",
@@ -1923,14 +1936,14 @@ if __name__ == "__main__":
                 ][:1]
 
     if 1:
-        frequency = "15min"
+        frequency = "30min"
         backtest_config = {
             "transaction_cost": 0.001,  # 单边交易成本
             "rf": 0.00,  # 无风险利率
             "jz_mode": "d",  # 净值模式
             "resample_rule": "1MS",  # 重采样规则
             "start": datetime(2026, 4, 1, ),
-            "end": datetime(2026, 11, 30, ),
+            "end": datetime(2026, 12, 30, ),
         }
         s_label = "all"
         sys.path.append(rf"D:\stg_multi_factor_nick")  # 【修复】包式导入 因子工程.单测试文档.* 需要项目根目录在 sys.path（原先追加的是 因子工程 目录，碰巧靠 cwd/IDE 才生效）
@@ -1951,7 +1964,7 @@ if __name__ == "__main__":
             # 方向
             "code_ids": code_ids[:],
             "choose_n": 10,
-            "num_processes": 8,  # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
+            "num_processes": 0,  # ==0 ,不优化。==1，单进程优化  == >1 ,  多进程
             "optimization_config": {
                 "population_size": 100,  # 种群大小
                 "n_generations": 100,  # 迭代代数
@@ -1993,7 +2006,7 @@ if __name__ == "__main__":
             # 本次运行的品种 ×
             'save_cfg': {'save_n': 3,
                          # 【修复】键必须用 4 位年（生成列为 2026-09-01+累计收益率%），原先 2 位年 '26-09-01+...' 永远匹配不上，硬过滤静默失效
-                         "save_filter_list": [ ('2026-09-01+累计收益率%', -1.51), ('2026-10-01+累计收益率%', -1.51), ('2026-11-01+累计收益率%', -1.51) ],
+                         "save_filter_list": [ ('2026-09-01+累计收益率%', -1.51), ('2026-10-01+累计收益率%', -1.51), ('2026-11-01+累计收益率%', -1.51) ][:0],
                          "long_save_list": ["交易胜率%",'total_return','sortino比率', 'calmar_ratio', 'sharpe_ratio', 'per_cm' ],
                          "short_save_list": ['最大回撤%','max_drawdown', 'avg_correlation', 'avg_pos_correlation', 'per_mmd_max' ],
                          },
@@ -2004,26 +2017,26 @@ if __name__ == "__main__":
                 "opt_lable": "second_opt_num_updn",
                 "N1": 200,
                 "param_grid": [[0.1, 0.1]],
-                "fees_new": 0.0005,
-                "fees_raw": 0.0005,
+                "fees_new": 0.0003,
+                "fees_raw": 0.0003,
             },
         }
 
         config = {**config, **{"directions": ["both", "long", "short"][:1],
-                               "num_processes": 8,
+                               "num_processes": 0,
                                "look_in_dir": [
                                    # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
                                    # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
                                    # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
                                    # fr"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V700-11month-trailing_stop_profit_trend_pro-both-test\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
                                    # fr"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_2_2_1\raw_evaluation_cache_filter.csv",
-                                   fr'D:\stg_multi_factor_nick\run_data_result\signal_point_lab_15min_2605-2611\opt_stgs\_inverse_GCmain_both_2_2_2_1_newbest\raw_evaluation_cache_filter.csv',
+                                   fr'D:\stg_multi_factor_nick\run_data_result\signal_point_lab_30min_2605-2611\opt_stgs\_inverse_GCmain_both_1_2_2_1_newbest\raw_evaluation_cache_filter.csv',
                                ],
                                # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果new",
                                # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_by_trend1-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果",
                                # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\策略dir\signal-V600-11month-trailing_stop_profit_plus-both-new\opt_stgs\both_1_2_2_1\二次组合策略结果",
                                # "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\opt_stgs\_inverse_GCmain_both_1_2_2_1\二次组合策略结果",
-                               "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_15min_2605-2611\opt_stgs\_inverse_USDCNH_both_2_2_2_1_newbest\二次组合策略结果",
+                               "output_dir": rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_30min_2605-2611\opt_stgs\_inverse_UCmain_both_1_2_2_1_newbest\二次组合策略结果",
                                }}
         run_main(config)
         exit()
