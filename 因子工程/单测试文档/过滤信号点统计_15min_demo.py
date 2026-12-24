@@ -64,6 +64,7 @@ def get_market_data_path(code_id: str, frequency: str) -> str:
         "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
         "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
         "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+        "ANTUSDT": rf"D:\贵金属_data\bn_{frequency}\ANTUSDT_{frequency}.csv",
 
         "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
         "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
@@ -785,25 +786,26 @@ def generate_signal_ids_from(factor_ns, signal_name: str, signal_params_config: 
 if __name__ == "__main__":
     from filter_pool import *
 
-    frequency= "30min"
-    frequency= "1h"
-    code_id = "DCE_jm"
+    # frequency= "1h"
+    # code_id = "DCE_jm"
+    frequency= "15min"
+    code_id = "ANTUSDT"
     save_dir= rf"D:\stg_multi_factor_nick\run_data_result\f_signal_point_lab_{code_id}_{frequency}_2605-2611"
     os.makedirs(save_dir, exist_ok=True)
     CONFIG = {
         # ---- 品种与窗口 ----
         "code_id": code_id,                    # 只测黄金
         "frequency": frequency ,
-        "time_range": ("2026-05-01", "2026-11-30"),
+        "time_range": ("2026-11-01", "2026-11-30"),
         "save_dir": save_dir,
         "his_buff_days": 30,                       # 指标预热缓冲
         # ---- basedata ----
         "n_set": [ 20, 30, 40, 50, 60],             # 前瞻窗口集合
-        "primary_n": 30,                           # 主统计窗口
+        "primary_n": 20,                           # 主统计窗口
         "atr_period": 30,
         "use_cache": True,                         # basedata 缓存,改 n_set/窗口后自动重算
         # ---- 统计口径 ----
-        "round_trip_cost": 0.0008,                 # taker 双边,与现有回测一致
+        "round_trip_cost": 0.0000,                 # taker 双边,与现有回测一致
         "train_ratio": 0.7,                        # 切分仅产出前后一致性验证列(主指标为全期口径)
         "n_blocks": 10,                            # 分块一致性块数
         "pair_mode": "both",                  # both=同参数多空配对(池需有 _short 函数) / long_only / short_only
@@ -818,14 +820,14 @@ if __name__ == "__main__":
         "log_every": 1000,
         # ---- 终选规则(强制) + 聚类(参考 run_entris 的 force_evaluate/cluster 骨架) ----
 
-        # "reselect_from": rf"{save_dir}\信号点统计_{code_id}_{frequency}_20260501_20261130_both.csv",
+        # "reselect_from": rf"{save_dir}\信号点统计_ANTUSDT_5min_20261101_20261130_both.csv",
         # "reselect_label": "v1",     # 可选, 区分多轮重筛
         "select": {
-            "mean_net_min": 0.15,                          # 均值净% > 万分之五(列单位为%,0.05=0.05%)
+            "mean_net_min": 0.000,                          # 均值净% > 万分之五(列单位为%,0.05=0.05%)
             "horizon_cols": ["N20均值净%","N30均值净%", "N40均值净%"],   # 持有期死要求列(需加 N10/N40/N50 自行增列)
-            "horizon_min": 0.15,                           # 各持有期列同样 > 万分之五
-            "win_rate_min": 50.0,                          # 胜率% > 40
-            "n_min":40,                                   # 交易笔数 ≥ 20(全期口径 n_全期)
+            "horizon_min": 0.000,                           # 各持有期列同样 > 万分之五
+            "win_rate_min": 40.0,                          # 胜率% > 40
+            "n_min":10,                                   # 交易笔数 ≥ 20(全期口径 n_全期)
             "score_config": {"均值净%": 1 /5,              # score:收益性
                              "单笔夏普": 1 / 5,            #       稳定性
                              "分块一致": 1 / 5,

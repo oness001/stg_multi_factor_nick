@@ -47,6 +47,7 @@ if True:
             "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
             "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
             "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+        "ANTUSDT": rf"D:\贵金属_data\bn_{frequency}\ANTUSDT_{frequency}.csv",
 
             "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
             "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
@@ -388,9 +389,10 @@ def run_main_filter_long_or_short_or_both(filter_config):
 if __name__ == "__main__":
 
     from filter_pool import *
-    from factor_pool_channel_V2_raw import *
+    # from factor_pool_channel_V2_raw import *
 
     code_ids = [
+        "ANTUSDT",
         "DCE_jm",
         "UCmain",
         "USDCNH",
@@ -402,21 +404,21 @@ if __name__ == "__main__":
                 "NQmain",
                 "ZSmain", "ZMmain", "ZLmain", "DOGEmain", "ZWmain"][:1]  # "ESmain",
     # ==================== 全部可调项(不要写死,改这里) ===================="D:\贵金属_data\merge_1min\AUGCmain_15min.csv"
-    frequency = "5min"
-    code_id = "DCE_jm"
-    time_range = ("2026-5-01", "2026-11-30")
+    frequency = "15min"
+    # code_id = "DCE_jm"
+    code_id = "ANTUSDT"
+    time_range = ("2026-11-01", "2026-12-30")
 
     WINDOWS_LABEL = f"{pd.to_datetime(time_range[0],utc =True):%Y%m%d}_{pd.to_datetime(time_range[1],utc =True):%Y%m%d}"
     r_dir = r''
     m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
-
 
     if 1:
         test_signals = {
             "both": {
                 # **MOM_long_dict,
                 **MOM_right_direct_long,
-                # **MOM_left_direct_long,
+                **MOM_left_direct_long,
             },
             "long": {
                 # **MOM_long_dict,
@@ -435,20 +437,20 @@ if __name__ == "__main__":
 
             },
         }
-        save_dir = r"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611"
+        save_dir = rf"D:\stg_multi_factor_nick\run_data_result\filter_{code_id}_{frequency}_2611-2612"
         os.makedirs(save_dir, exist_ok=True)
         filter_config = {
-            "backtest_config": {"fees": 0.0004,
-                                "transaction_cost": 0.0004,
+            "backtest_config": {"fees": 0.0005,
+                                "transaction_cost": 0.0005,
                                 "rf": 0.00, "jz_mode": "d",
                                 "base_time_inv": frequency, "resample_rule": "1MS", "his_buff_days": 30,
                                 "start": time_range[0], "end": time_range[1]},
-            "mp_num_workers": 6,
+            "mp_num_workers": 8,
             "test_num": 0,
             "m_list": m_list,
             "code_ids": code_ids,
             "frequencys": [frequency],
-            "inv_list": [ "15min","30min","1h"][1:],
+            "inv_list": [ "15min","30min","1h"][:1],
             "entry_filters": [],
             "entry_signals": ["is_use_filter_entry"],
             "exit_signals": ["is_use_filter_exit"],
@@ -457,11 +459,11 @@ if __name__ == "__main__":
 
             "constraint_config": [
                 {"name": "calmar比率", "threshold": 1, "direction": 1},
-                {"name": "交易次数", "threshold": 30, "direction": 1},
+                {"name": "交易次数", "threshold": 10, "direction": 1},
                 {"name":  "交易胜率%", "threshold": 45, "direction": 1},
                 {"name": "最大连续盈利次数", "threshold": 5, "direction": 1},
                 {"name": "最大连续亏损次数", "threshold": 10, "direction": -1},
-                {"name": "最大回撤%", "threshold": 12, "direction": -1},
+                {"name": "最大回撤%", "threshold": 15, "direction": -1},
                 {"name": "交易成本占比%", "threshold": 40, "direction": -1},
                 {"name": "max_period_sum_rate", "threshold": 75, "direction": -1},
             ],

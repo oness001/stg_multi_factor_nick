@@ -169,6 +169,37 @@ if True:
 
         return {"price^signal_bool": exit_signals, "price^stop_dn": current_stop_dn_arr, "price^stop_up": current_stop_up_arr}
 
+    all_params_exit['trailing_stop_profit2'] = {'N1': ["arange", [70, 101, 30]], 'F2': ["arange", [3.5, 4.6, 0.5]], 'F3': ["arange", [0.4,1.0,0.1]]}
+
+    def trailing_stop_profit2(
+            market_df: pd.DataFrame,
+            N1: int = 34,  # atr_length
+            F2: float = 3.5,  # 上轨 atr_mult(止盈侧)
+            F3: float = 0.5,  # 下轨 atr_mult(止损侧)
+    ) -> np.ndarray:
+        """
+        计算移动止损出场: close + ATR×F2 为上轨(多头止盈/出场线), close − ATR×F3 为下轨(多头移动止损线)
+        """
+        high_arr, low_arr, close_arr, entry_signal_arr, exit_signal_arr = _unpack_exit_df(market_df)
+
+        atr_arr = talib.ATR(high_arr, low_arr, close_arr, timeperiod=N1)
+        # 带构造(内联): 上下不对称乘数; ATR warmup NaN→±inf
+        up = close_arr + atr_arr * F2
+        dn = close_arr - atr_arr * F2*F3
+        nan_mask = np.isnan(atr_arr)
+        up[nan_mask], dn[nan_mask] = np.inf, -np.inf
+
+        exit_signals, current_stop_dn_arr, current_stop_up_arr = _ts_numba_base_stop_profit(
+            entry_signal_arr=entry_signal_arr,
+            exit_signal_arr=exit_signal_arr,
+            close_arr=close_arr,
+            upper_band=up,
+            lower_band=dn,
+            ignore_new_entry=True
+        )
+
+        return {"price^signal_bool": exit_signals, "price^stop_dn": current_stop_dn_arr, "price^stop_up": current_stop_up_arr}
+
 
 
     all_params_exit['trailing_stop_profit_pro'] = {'N1': ["arange", [100 ,131, 30]], 'F2': ["arange", [3.5, 5.6, 0.5]], 'F3': ["arange", [4.0, 4.6, 0.5]]}

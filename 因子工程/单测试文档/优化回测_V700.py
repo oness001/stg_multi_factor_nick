@@ -1401,21 +1401,21 @@ if __name__ == "__main__":
     }
     r_dir = r''
 
-    # m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
-    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw_look", f"{r_dir}exit_pool_2"]
+    m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw", f"{r_dir}exit_pool_2"]
+    # m_list = [f"{r_dir}filter_pool", f"{r_dir}factor_pool_channel_V2_raw_look", f"{r_dir}exit_pool_2"]
 
     if 1:  # 原始测试
         _SIGNAL_FUNCTIONS = import_modules(m_list)
         EXIT_FUNC_G = _SIGNAL_FUNCTIONS.get("generate_exit_signal")
         CLEAR_EXIT_CACHE = _SIGNAL_FUNCTIONS.get("clear_exit_cache")
         BACKTEST_CONFIG = {
-            "transaction_cost": 0.0005,  # 单边交易成本（万三）
+            "transaction_cost": 0.0008,  # 单边交易成本（万三）
             "ignore_new_entry": True,  # 持仓时不更新出场条件
             "resample_rule": "1MS",  # 重采样规则（空字符串表示不重采样）
             "rf": 0.00,
             "jz_mode": "d",  # 无风险利率
-            "start": datetime(2026, 7, 1),
-            "end": datetime(2026, 11, 25),
+            "start": datetime(2026, 5, 1),
+            "end": datetime(2026, 12, 25),
         }
         for code_id in MK_DATA_PATHS.keys():
             all_stg_str_name_list = [
@@ -1423,6 +1423,9 @@ if __name__ == "__main__":
                 # '30min+MOM_right_MACD_H_direct_long^65^MAMA_plus^150^3.8&right_MACD_H_direct_long^29^QT_pro^32^3.2&right_MACD_H_direct_short^29^QT_pro^32^3.2&trailing_stop_profit^100^3.5^4.0&both',
                 'is_true_signal&15min+right_RVI_K_direct_long^80^BB_plus2^136^0.8&15min+right_RVI_K_direct_short^80^BB_plus2^136^0.8&trailing_stop_profit^100^4.0^4.0&both',
             ]
+            df = pd.read_csv(rf'D:\stg_multi_factor_nick\run_data_result\signal_point_lab_GCmain_15min_05_12\opt_stgs\_inverse_GCmain_both_1_1_1_1_plus\二次组合策略结果\output\final_selected.csv')
+            print(df)
+            all_stg_str_name_list = df['selected'].tolist()
             backtest_res_dict, precomputed_data_full_all = run_strategy_single(
                 code_id=code_id,
                 market_data_paths=MK_DATA_PATHS,

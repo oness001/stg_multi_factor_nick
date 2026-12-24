@@ -65,7 +65,6 @@ def fetch_history_candle_data(proxies, symbol: str, interval: str, start_time: s
 
     else:
         raise Exception('交易所名称请输入以下其中一个：spot, future, coin_future')
-
     start_time1 = int(datetime.strptime(start_time, '%Y-%m-%d %H:%M:%S').timestamp() * 1000)
     end_time = int(datetime.strptime(end_time, '%Y-%m-%d %H:%M:%S').timestamp() * 1000) if len(end_time) > 0 else int(time.time() * 1000)
     requests.adapters.DEFAULT_RETRIES = 5
@@ -1320,30 +1319,30 @@ if __name__ == '__main__':
             proxies = {'http': None, 'https': None}
 
         start_time = "2025-08-01 00:00:00"
-        start_time = "2026-11-20 00:00:00"
-        end_time = "2026-12-15 00:00:00"
+        start_time = "2026-10-01 00:00:00"
+        end_time = "2026-12-23 00:00:00"
 
         sbs = ['BTCUSDT','ETHUSDT',"DOGEUSDT"]
-        # sbs = ['ETHUSDT']
+        sbs = ['ANTUSDT']
         # sbs = get_coinname(exchanges="coin_future")
         # sbs = sbs["symbol"].tolist()
         # print(sbs)
         # exit()
-        inv0 = '5m'
-        inv0 = '15m'
+        inv0 = '5min'
+        inv0 = '15min'
         print(sbs)
         exchanges = "future" # "coin_future","spot"
         root_path = rf"D:\data_record\{exchanges}_{inv0}"
-        root_path = rf"D:\贵金属_data\comex_15min"
+        root_path = rf"D:\贵金属_data\bn_{inv0}"
         root_path = check_path(p=root_path)
-        if 10 == 1:
+        if 1 == 1:
             for s0 in sbs[:]:
                 print(s0)
-                savepath = f"{root_path}" + rf"\{s0.replace('USDT','MAIN')}_15min.csv"
+                savepath = f"{root_path}" + rf"\{s0}_{inv0}.csv"
                 # s0 = "DOGEUSDT"
 
                 _, res = fetch_history_candle_data(proxies,
-                                                   symbol=s0, interval=inv0,
+                                                   symbol=s0, interval=inv0.replace("in",""),
                                                    start_time=start_time, end_time=end_time,
                                                    limit=1000, exchanges=exchanges)
 
@@ -1356,28 +1355,28 @@ if __name__ == '__main__':
                 # # input()
                 res.to_csv(savepath, mode="a")
 
-                # if os.path.exists(savepath):
-                #     print(f"{root_path}"+rf"\{s0}_{inv0}.csv")
-                #     df = pd.read_csv(savepath)
-                #     df = df[['candle_begin_time', 'open', 'high',
-                #            'low', 'close', 'volume', 'candle_end_time', '成交额(quote_coin)', '成交笔数',
-                #            '主动买入成交量', '主动买入成交额(quote_coin)', '12']].copy()
-                #     df = df[df["candle_begin_time"]!="candle_begin_time"].copy()
-                #     df = df[df["open"]!="open"].copy()
-                #     df["candle_begin_time"] = pd.to_datetime(df["candle_begin_time"],utc=True)
-                #     df = df.drop_duplicates("candle_begin_time",keep="last")
-                #     df = df.sort_values("candle_begin_time")
-                #     df = df.reset_index(drop=True)
-                #     # df = reduce_mem_usage(df)
-                #     print(df.keys())
-                #     print(df.tail())
-                #     df.to_csv(savepath,mode="w")
-                #
+                if os.path.exists(savepath):
+                    print(f"{root_path}"+rf"\{s0}_{inv0}.csv")
+                    df = pd.read_csv(savepath)
+                    df = df[['candle_begin_time', 'open', 'high',
+                           'low', 'close', 'volume', 'candle_end_time', '成交额(quote_coin)', '成交笔数',
+                           '主动买入成交量', '主动买入成交额(quote_coin)', '12']].copy()
+                    df = df[df["candle_begin_time"]!="candle_begin_time"].copy()
+                    df = df[df["open"]!="open"].copy()
+                    df["candle_begin_time"] = pd.to_datetime(df["candle_begin_time"],utc=True)
+                    df = df.drop_duplicates("candle_begin_time",keep="last")
+                    df = df.sort_values("candle_begin_time")
+                    df = df.reset_index(drop=True)
+                    # df = reduce_mem_usage(df)
+                    print(df.keys())
+                    print(df.tail())
+                    df.to_csv(savepath,mode="w")
+
                 #     print(s0)
-        if 1==1:
+        if 1==0:
             print(rf"===="*10)
             for s0 in sbs[:]:
-                savepath = f"{root_path}" + rf"\{s0.replace('USDT','MAIN')}_15min.csv"
+                savepath = f"{root_path}" + rf"\{s0}_{inv0}.csv"
 
                 if os.path.exists(savepath):
                     print(f"{root_path}" + rf"\{s0}.csv")

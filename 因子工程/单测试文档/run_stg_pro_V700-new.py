@@ -113,6 +113,7 @@ def filter_con(df0, is_nor,):
     # print(is_nor)
     df0 = df0[df0['direction'] != 'direction']
     con = (df0['累计收益率%'] >= 5) & (df0['最大回撤%'] <= 11) & (df0['calmar比率'] >= 1)
+    con = (df0['累计收益率%'] >= 0)
 
     df0['信号名称'] = df0['策略名称'].apply(lambda x: x.split('&')[0])
     df0['信号名称'] = df0['策略名称'].apply(lambda x: x.split('&')[0])
@@ -156,6 +157,7 @@ def get_market_data_path( frequency: str) -> str:
         "DOGEmain": rf"D:\贵金属_data\comex_{frequency}\DOGEmain_{frequency}.csv",
         "AUGCmain": rf"D:\贵金属_data\merge_1min\AUGCmain_{frequency}.csv",
         "USDCNH": rf"D:\贵金属_data\comex_15min\USDCNH_{frequency}.csv",
+        "ANTUSDT": rf"D:\贵金属_data\bn_{frequency}\ANTUSDT_{frequency}.csv",
 
         "DCE_jm": rf"D:\贵金属_data\dec_{frequency}\DCE_jm_{frequency}.csv",
         "DCE_i": rf"D:\贵金属_data\dec_{frequency}\DCE_i_{frequency}.csv",
@@ -307,7 +309,8 @@ if __name__ == "__main__":
 
     all_params_entry_filters = {}
     all_params_exit_signals = {}
-    code_ids = [
+    code_ids = ["GCmain",
+        "ANTUSDT",
         "DCE_jm",
             "BTCmain","GCmain",
                 "CLmain","DOGEmain","ETHmain",
@@ -602,12 +605,12 @@ if __name__ == "__main__":
 
     if 1:
 
-        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611"
-        label_id = '20260501_20261130'
-        stg_part_choose_cfg = [1,1,1,1]
+        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_GCmain_15min_05_12"
+        label_id = '20260501_20261230'
+        stg_part_choose_cfg = [2,1,1,1]
         direction_type_list = ["short", "long", "both"][2:]
         backtest_config = {
-            "transaction_cost": 0.001,
+            "transaction_cost": 0.0008,
             "rf": 0.0000,
             "jz_mode": "d",
             "start": '2026-05-01',
@@ -639,25 +642,25 @@ if __name__ == "__main__":
             # {"name": "交易次数", "optimize": "min"},
         ],
             "force_config" : [
-                    {"name": "累计收益率%", "optimize": "max","num":20},
+                    {"name": "累计收益率%", "optimize": "max","num":18},
                     {"name": "交易胜率%", "optimize": "max","num":50},
                     {"name": "calmar比率", "optimize": "max","num":3},
                     {"name": "sortino比率", "optimize": "max","num":2.5},
-                    # {"name": "最大连续盈利次数", "optimize": "max","num":5},
-                    {"name": "交易次数", "optimize": "max","num":40},
-
-                    {"name": "最大回撤%", "optimize": "min","num":8},
+                    {"name": "最大连续盈利次数", "optimize": "max","num":5},
+                    {"name": "交易次数", "optimize": "max","num":30},
+                    {"name": "最大回撤%", "optimize": "min","num":6},
                     {"name": "最大连续亏损次数", "optimize": "min","num":7},
         ]
         }
 
-        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_profit"
+        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_plus"
         for is_nor in ["_nor","_inverse"][-1:]:
             for code_id in code_ids:
-                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611\ft_pool_end\过滤结果_DCE_jm.csv"
+                # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_ANTUSDT_15min_2611-2611\ft_pool_end\过滤结果_ANTUSDT.csv"
+                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter-V700-11month-l-s-both\ft_pool_end\过滤结果_GCmain.csv"
                 df_ft = pd.read_csv(filter_in_path)
                 ft_list = filter_con(df_ft, is_nor)
-                ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
+                ft_list = [i for i in ft_list if i.split("+")[0] ]
 
                 # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\f_signal_point_lab_DCE_jm_1h_2605-2611\最终名单_both_DCE_jm_1h_20260501_20261130_both.csv"
                 # df_ft = pd.read_csv(filter_in_path)
@@ -668,7 +671,7 @@ if __name__ == "__main__":
                 # ft_list =   df_ft['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
                 # ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
 
-                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_5min_2605-2611\最终名单_DCE_jm_5min_5min_20260501_20261130_both_重筛v1.csv"
+                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\最终名单_GCmain_15min_20260801_20261130_both.csv"
                 # signal_in_path = rf"{stg_path_dir}\最终名单_both_{code_id}_15min_20260501_20261130_both.csv"
                 df_signal = pd.read_csv(signal_in_path)
                 signal_list =   df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
@@ -680,8 +683,9 @@ if __name__ == "__main__":
                 trail_list = []
                 for func_name in [
                                 # 'trailing_stop',
-                                  'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
-                                    # 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
+                                  'trailing_stop_profit2',
+                                  # 'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
+                    #                 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
                                 #     'trailing_stop_profit_by_trend1', 'trailing_stop_profit_by_trend2',
                                 #     'trailing_stop_profit_trend_pro', 'trailing_stop_profit_sar_pro',
                                  ][:]:
@@ -707,12 +711,12 @@ if __name__ == "__main__":
 
     if 1:
 
-        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_15min_2605-2611"
-        label_id = '20260501_20261130'
-        stg_part_choose_cfg = [1,2,2,1]
+        stg_path_dir = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_GCmain_15min_05_12"
+        label_id = '20260501_20261230'
+        stg_part_choose_cfg = [1,1,1,1]
         direction_type_list = ["short", "long", "both"][2:]
         backtest_config = {
-            "transaction_cost": 0.001,
+            "transaction_cost": 0.0008,
             "rf": 0.0000,
             "jz_mode": "d",
             "start": '2026-05-01',
@@ -744,32 +748,36 @@ if __name__ == "__main__":
             # {"name": "交易次数", "optimize": "min"},
         ],
             "force_config" : [
-                    {"name": "累计收益率%", "optimize": "max","num":20},
+                    {"name": "累计收益率%", "optimize": "max","num":18},
                     {"name": "交易胜率%", "optimize": "max","num":50},
                     {"name": "calmar比率", "optimize": "max","num":3},
                     {"name": "sortino比率", "optimize": "max","num":2.5},
-                    # {"name": "最大连续盈利次数", "optimize": "max","num":5},
-                    {"name": "交易次数", "optimize": "max","num":40},
+                    {"name": "最大连续盈利次数", "optimize": "max","num":5},
+                    {"name": "交易次数", "optimize": "max","num":30},
                     {"name": "最大回撤%", "optimize": "min","num":6},
                     {"name": "最大连续亏损次数", "optimize": "min","num":7},
         ]
         }
 
-        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_profit"
+        label_id = "_".join ([str(g) for g in backtest_config.get('stg_part_choose_cfg')])+"_plus"
         for is_nor in ["_nor","_inverse"][-1:]:
-            for code_id in code_ids:#
-                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_DCE_jm_5min_2605-2611\ft_pool_end\过滤结果_DCE_jm.csv"
+            for code_id in code_ids:
+                # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter_ANTUSDT_15min_2611-2611\ft_pool_end\过滤结果_ANTUSDT.csv"
+                filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\filter-V700-11month-l-s-both\ft_pool_end\过滤结果_GCmain.csv"
                 df_ft = pd.read_csv(filter_in_path)
                 ft_list = filter_con(df_ft, is_nor)
-                ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
+                ft_list = [i for i in ft_list if i.split("+")[0] ]
 
                 # filter_in_path = rf"D:\stg_multi_factor_nick\run_data_result\f_signal_point_lab_DCE_jm_1h_2605-2611\最终名单_both_DCE_jm_1h_20260501_20261130_both.csv"
-                # ft_list = filter_con(df_ft, is_nor)
+                # df_ft = pd.read_csv(filter_in_path)
                 # ft_list =   df_ft['信号列'].apply(lambda x: "1h+"+str(x)).tolist()
                 # print(ft_list)
                 # exit()
+                # ft_list = filter_con(df_ft, is_nor)
+                # ft_list =   df_ft['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
+                # ft_list = [i for i in ft_list if i.split("+")[0] not in ["15min"]]
 
-                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab_DCE_jm_5min_2605-2611\最终名单_DCE_jm_5min_5min_20260501_20261130_both_重筛v1.csv"
+                signal_in_path = rf"D:\stg_multi_factor_nick\run_data_result\signal_point_lab\最终名单_GCmain_15min_20260801_20261130_both.csv"
                 # signal_in_path = rf"{stg_path_dir}\最终名单_both_{code_id}_15min_20260501_20261130_both.csv"
                 df_signal = pd.read_csv(signal_in_path)
                 signal_list =   df_signal['信号列'].apply(lambda x: backtest_config.get('base_time_inv')+"+"+str(x)).tolist()
@@ -781,8 +789,9 @@ if __name__ == "__main__":
                 trail_list = []
                 for func_name in [
                                 # 'trailing_stop',
-                                  'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
-                                    # 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
+                                  'trailing_stop_profit2',
+                                  # 'trailing_stop_profit', 'trailing_stop_profit_pro','trailing_stop_profit_pro2',
+                    #                 'trailing_stop_profit_plus2','trailing_stop_profit_plus',
                                 #     'trailing_stop_profit_by_trend1', 'trailing_stop_profit_by_trend2',
                                 #     'trailing_stop_profit_trend_pro', 'trailing_stop_profit_sar_pro',
                                  ][:]:
@@ -805,3 +814,4 @@ if __name__ == "__main__":
                         except Exception as e:
                             print(traceback.format_exc())
                             print(f"Failed on {code_id}")
+

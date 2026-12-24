@@ -30,11 +30,14 @@ def fetch_edb_kline(params):
 params = {
     "symbol0": "SHFE_au",  # 沪金主连合约的代码格式
     "symbol": "KQ.m@SHFE.au",  # 沪金主连合约的代码格式
-    "period": 60,  # 60 秒，即 1 分钟线
-    "start_time": "2026-01-01 00:00:00",  # 可根据需要调整起始时间
+    "period": 1,  # 60 秒，即 1 分钟线
+    "start_time": "2026-11-01 00:00:00",  # 可根据需要调整起始时间
     "end_time": "2026-12-18 00:00:00"
 }
 # df = fetch_edb_kline(params)
+# print(df.head())
+# print(df.tail())
+# exit()
 # df.to_csv(f"{params.get("symbol0")}_{params.get('period')}.csv", index=False) # 可以保存到本地
 
 
@@ -89,6 +92,17 @@ from tqsdk import TqApi, TqAuth
 from datetime import date, datetime
 
 api = TqApi(auth=TqAuth("18682281787", "Yw7R3y4DZJjZtGA."))
+
+# 将 USER.xxx 替换为终端创建组合后实际分配到的 symbol
+ticks = api.get_kline_serial("SHFE.SP au2702&au2704", duration_seconds=60)
+# ticks = api.get_tick_serial("SHFE.SP rb2703&rb2705", data_length=11000)
+ticks = ticks[ticks["datetime"] >0]
+ticks["candle_begin_time"] = pd.to_datetime(ticks["datetime"]/1000000, unit="ms", utc=True)+pd.Timedelta(hours=8)
+
+print(ticks.head())
+print(ticks.tail())
+api.close()
+exit()
 # all_futures = api.query_quotes(ins_class="FUTURE", expired=False)
 # all_futures = [i for i in all_futures if "KQD." not in i ]
 # print(f"未下市期货合约总数: {len(all_futures)}")
@@ -332,7 +346,7 @@ for s,cn_s in FUTURES_CN_NAME_MAP.items():
                     time.sleep(0.5)
                     print(dfm.head())
                     print(dfm.tail())
-    if 1*0:
+    if 1:#这里直接更新最新的数据到数据库
         for ii in [1]:
             data_length = 1000
 
@@ -461,30 +475,5 @@ exit()
 # df = df.dropna()
 
 # df = df.round(6)
-dfm = dfm[dfm['candle_begin_time'] < pd.to_datetime('2026-11-24 18:30:00', utc=True)]
-dfm = dfm[dfm['candle_begin_time'] > pd.to_datetime('2026-11-13 18:15:00', utc=True)]
-dfm['candle_end_time'] = pd.to_datetime(dfm['datetime_nano'] / 1000000, unit='ms', utc=True)
-dfm['candle_begin_time'] = pd.to_datetime(dfm['datetime_nano'] / 1000000, unit='ms', utc=True).shift(1)
-dfm[["datetime_nano", "open", "high", "low", "close", "volume", "open_oi", "close_oi", "candle_end_time", "candle_begin_time"]].to_csv("D:\stg_multi_factor_nick\download_data\SHFE_au_1min.csv",
-                                                                                                                                       mode='a', header=False)
 
-api.close()
 
-print(dfm.head())
-print(dfm.tail())
-exit()
-# #
-# # # 获取沪金主连最近 200 个交易日的主力合约映射
-# conts = api.query_his_cont_quotes(symbol=["KQ.m@SHFE.au"], n=200)
-# print(conts)
-# # all_futures = api.query_quotes(ins_class="FUTURE", expired=False)
-# # print(f"未下市期货合约总数: {len(all_futures)}")
-# # print(f"未下市期货合约总数: {all_futures}")
-# # 示例3：获取所有交易所的主连合约（CONT）
-# all_cont = api.query_quotes(ins_class="CONT")
-# print(f"主连合约总数: {len(all_cont)}{all_cont}")
-# 将 USER.xxx 替换为终端创建组合后实际分配到的 symbol
-ks = api.get_kline_serial("SHFE.SP au2702&au2704", duration_seconds=60)
-
-print(ks)
-api.close()
